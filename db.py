@@ -75,6 +75,14 @@ CREATE TABLE IF NOT EXISTS claims (
 );
 CREATE INDEX IF NOT EXISTS idx_claims_day ON claims(reward, day);
 
+-- 主動傳給個人的通知（例如開展提醒），每人每種只傳一次
+CREATE TABLE IF NOT EXISTS notices (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind    TEXT NOT NULL,
+    at      TEXT NOT NULL,
+    PRIMARY KEY (user_id, kind)
+);
+
 -- 現場販售的商品。價格、上下架在後台改。
 CREATE TABLE IF NOT EXISTS products (
     id     TEXT PRIMARY KEY,

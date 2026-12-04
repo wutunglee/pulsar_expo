@@ -61,6 +61,8 @@ def create_app(test_config=None):
         REPLY_ON_FOLLOW=env("REPLY_ON_FOLLOW", "1") == "1",
         # 選好距離時主動把補給時間表傳到他的 LINE（每人一則，計入每月訊息則數）
         PUSH_PLAN=env("PUSH_PLAN", "1") == "1",
+        # 翻牌後主動把抽到的獎、兌換代碼和券的連結傳到他的 LINE（每人一則，計入每月訊息則數）
+        PUSH_PRIZE=env("PUSH_PRIZE", "1") == "1",
         PUBLIC_URL=env("PUBLIC_URL", "").rstrip("/"),
         # 收到 LINE 事件後，原封不動再轉一份到這個網址（原本接 webhook 的系統，例如官網外掛）
         WEBHOOK_FORWARD_URL=env("WEBHOOK_FORWARD_URL", ""),
@@ -235,6 +237,19 @@ def create_app(test_config=None):
             app.logger.warning("補給時間表傳送失敗")
             return
         db().execute("UPDATE users SET plan_sent_at=? WHERE id=?", (rules.iso(now()), uid))
+
+    def send_prize(uid, prize):
+        """翻牌後傳一則確認訊息到他的 LINE。傳不出去不影響抽獎結果。"""
+        c = app.config
+        u = rules.get_user(db(), uid)
+        if (not c["PUSH_PRIZE"] or not u["is_friend"] or prize not in content.PRIZES
+                or not c["LINE_CHANNEL_SECRET"] or not uid.startswith("U")):
+            return
+        try:
+            token = line_api.channel_token(c["LINE_CHANNEL_ID"], c["LINE_CHANNEL_SECRET"])
+            line_api.push(token, uid, content.prize_message(prize, u["code"], card_link(uid)))
+        except line_api.LineError:
+            app.logger.warning("抽獎結果傳送失敗")
 
     def card_link(uid):
         c = app.config
@@ -466,8 +481,12 @@ def create_app(test_config=None):
         me_state()                                   # 確保牌已經發好
         if not rules.get_draw(db(), uid):
             return err("先加好友、選好距離，才能抽現場優惠")
-        if rules.pick_card(db(), uid, body().get("pick"), n) is None:
+        first = not rules.get_draw(db(), uid)["prize"]
+        prize = rules.pick_card(db(), uid, body().get("pick"), n)
+        if prize is None:
             return err("請選一張牌")
+        if first:
+            send_prize(uid, prize)           # 只有第一次選牌會傳，重按不會再傳
         return jsonify({"ok": True, "state": me_state()})
 
     @app.post("/api/ask")
@@ -869,6 +888,40 @@ def create_app(test_config=None):
         w.writerows(rows_)
         return Response("﻿" + buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": f"attachment; filename={name}"})
+
+    @app.route("/api/admin/remind", methods=["GET", "POST"])
+    @need_admin
+    def admin_remind():
+        """開展提醒：發給已領券（選好距離）且還是好友、還沒收過提醒的人。
+        GET 只回報會發給幾個人；POST 才真的發。每人只發一次，重按不會重複。"""
+        c = app.config
+        rows = db().execute(
+            "SELECT id, name FROM users u WHERE is_friend=1 AND distance IS NOT NULL AND id LIKE 'U%' "
+            "AND NOT EXISTS (SELECT 1 FROM notices n WHERE n.user_id=u.id AND n.kind='remind') "
+            "ORDER BY created_at").fetchall()
+        if request.method == "GET":
+            return jsonify({"ok": True, "pending": len(rows)})
+        if not c["LINE_CHANNEL_SECRET"]:
+            return err("尚未設定 LINE_CHANNEL_SECRET，無法傳送", 503)
+        try:
+            token = line_api.channel_token(c["LINE_CHANNEL_ID"], c["LINE_CHANNEL_SECRET"])
+        except line_api.LineError:
+            return err("拿不到 LINE 的 channel access token，這次沒有傳送", 502)
+        sent = failed = 0
+        ev = content.EVENT
+        for r in rows:
+            text = content.REMIND_MESSAGE.format(
+                name=(r["name"] + "，") if r["name"] else "", venue=ev["venue"], booth=ev["booth"],
+                link=card_link(r["id"]))
+            try:
+                line_api.push(token, r["id"], text)
+            except line_api.LineError:
+                failed += 1
+                continue
+            db().execute("INSERT OR IGNORE INTO notices(user_id, kind, at) VALUES(?,?,?)",
+                         (r["id"], "remind", rules.iso(now())))
+            sent += 1
+        return jsonify({"ok": True, "sent": sent, "failed": failed})
 
     @app.get("/api/admin/questions.csv")
     @need_admin

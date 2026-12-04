@@ -14,6 +14,7 @@ import json  # noqa: E402
 from unittest import mock  # noqa: E402
 
 import line_api  # noqa: E402
+import content  # noqa: E402
 import rules  # noqa: E402
 from app import create_app  # noqa: E402
 
@@ -781,6 +782,58 @@ class TestOAIdentity(Base):
         self.assertEqual(len(self.pushed), 1)
         self.hook(self.ev("message", "U1", "補給表"))
         self.assertIn("半馬補給時間表", self.sent[-1])
+
+    def test_prize_pushed_once_after_draw(self):
+        self.open("a", "U1")
+        self.post("a", "/api/distance", distance="full")
+        self.assertEqual(len(self.pushed), 1)                   # 補給時間表
+        r = self.post("a", "/api/draw", pick=3).get_json()["state"]
+        self.assertEqual(len(self.pushed), 2)
+        uid, text = self.pushed[1]
+        self.assertEqual(uid, "U1")
+        self.assertIn(content.PRIZES[r["rewards"]["prize"]]["title"], text)
+        self.assertIn("兌換代碼：" + r["code"], text)
+        self.assertIn("https://expo.example/t/", text)
+        self.post("a", "/api/draw", pick=0)                     # 重按不會再傳
+        self.assertEqual(len(self.pushed), 2)
+
+    def test_prize_push_failure_does_not_block_and_can_be_turned_off(self):
+        self.open("a", "U1")
+        self.post("a", "/api/distance", distance="full")
+        with mock.patch.object(line_api, "push", side_effect=line_api.LineError("x")):
+            r = self.post("a", "/api/draw", pick=1)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.get_json()["state"]["rewards"]["prize"])
+        self.app.config["PUSH_PRIZE"] = False
+        self.open("b", "U2")
+        self.post("b", "/api/distance", distance="half")
+        n = len(self.pushed)
+        self.post("b", "/api/draw", pick=1)
+        self.assertEqual(len(self.pushed), n)
+
+    def test_remind_only_voucher_holders_once(self):
+        cl = self.app.test_client()
+        self.open("a", "U1")
+        self.post("a", "/api/distance", distance="full")        # 有券
+        self.open("b", "U2")                                    # 還沒選距離：不提醒
+        self.assertEqual(cl.get("/api/admin/remind").status_code, 401)
+        self.assertEqual(cl.get("/api/admin/remind?token=adm").get_json()["pending"], 1)
+        n = len(self.pushed)
+        self.assertEqual(cl.post("/api/admin/remind?token=adm").get_json(), {"ok": True, "sent": 1, "failed": 0})
+        self.assertEqual(len(self.pushed), n + 1)
+        self.assertEqual(self.pushed[-1][0], "U1")
+        self.assertIn("明天開展", self.pushed[-1][1])
+        self.assertIn("https://expo.example/t/", self.pushed[-1][1])
+        self.assertEqual(cl.post("/api/admin/remind?token=adm").get_json()["sent"], 0)   # 不會重複
+        self.assertEqual(len(self.pushed), n + 1)
+
+    def test_remind_failed_push_can_be_retried(self):
+        cl = self.app.test_client()
+        self.open("a", "U1")
+        self.post("a", "/api/distance", distance="full")
+        with mock.patch.object(line_api, "push", side_effect=line_api.LineError("x")):
+            self.assertEqual(cl.post("/api/admin/remind?token=adm").get_json(), {"ok": True, "sent": 0, "failed": 1})
+        self.assertEqual(cl.get("/api/admin/remind?token=adm").get_json()["pending"], 1)
 
     def test_plan_push_failure_does_not_block(self):
         self.open("a", "U1")

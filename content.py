@@ -91,6 +91,22 @@ def plan_message(distance):
 
 PLAN_NOT_YET = "你還沒選距離。點開兌換券選好之後，補給時間表就會傳給你：\n{link}"
 
+
+def prize_message(prize, code, link):
+    """翻牌後傳到 LINE 聊天室的確認訊息：抽到的獎、兌換代碼、券的連結。聊天紀錄裡留一份，到攤位找得到。"""
+    p = PRIZES[prize]
+    return (f"你翻到的是：{p['title']}\n{p['detail']}\n\n"
+            f"兌換代碼：{code}\n\n"
+            f"12/17–12/19 到{EVENT['venue']} {EVENT['booth']} 攤位，打開兌換券出示 QR code，"
+            f"或把代碼唸給工作人員：\n{link}")
+
+
+# 開展前一天的提醒（後台手動發，只發給已經領券的人，每人一則）
+REMIND_MESSAGE = (
+    "明天開展。{name}12/17–12/19 在{venue} {booth} 攤位，你的補給已經留好了。\n\n"
+    "到攤位打開兌換券、出示 QR code 就能領：\n{link}"
+)
+
 # 現場優惠抽獎的獎項文字。每種獎幾張牌在 rules.DECK。short 是牌面上的字。
 # staff 是給工作人員看的說明；gift 是贈品類要交給客人的東西。
 PRIZES = {
