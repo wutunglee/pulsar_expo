@@ -3,7 +3,7 @@
 狀態：以下為依通用原則寫的草稿，上線前必須經黎醫師確認。
 """
 
-REVIEWED_BY_DOCTOR = False  # 黎醫師確認後改成 True，頁面上的「草稿」字樣才會消失
+REVIEWED_BY_DOCTOR = True   # 黎醫師 2026-12-09 確認（Wutung 轉達）。改回 False 會在頁面上顯示「草稿」
 
 EVENT = {
     "name": "馬拉松運動博覽會",

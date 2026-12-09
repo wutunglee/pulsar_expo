@@ -547,6 +547,50 @@ class TestCheckout(Base):
         r = cl.get("/api/me").get_json()["state"]["rewards"]
         self.assertEqual((r["cards"], r["prize"]), (16, None))                 # 重新發牌、可以再抽
 
+    def test_link_source_is_recorded_once(self):
+        c = self.c("a")
+        c.get("/?src=Meta")                                       # 廣告連結
+        self.join("a")
+        c.get("/?src=flyer")                                      # 之後從別的連結再進來，不改
+        self.post("a", "/api/session", dev_user="a", dev_friend=True)
+        self.c("b").get("/?liff.state=%3Fsrc%3Dflyer%26ref%3DZZZZZ")   # LIFF 把參數包在 liff.state
+        self.join("b")
+        self.c("x").get("/?src=<script>")                          # 不合格的字不記
+        self.join("x")
+        self.join("plain")
+        got = dict(self.conn().execute("SELECT name, source FROM users").fetchall())
+        self.assertEqual(got, {"a": "meta", "b": "flyer", "x": None, "plain": None})
+        d = self.app.test_client().get("/api/admin/stats?token=adm").get_json()["by_source"]
+        self.assertEqual({r["source"]: r["n"] for r in d}, {"": 2, "meta": 1, "flyer": 1})
+
+    def test_clear_onsite_wipes_rehearsal_records_only_before_the_event(self):
+        a = self.join("a"); self.prize("a", "p88"); self.quiz("a")
+        self.clock = at("2026-12-17 13:00")
+        self.checkin("a"); self.sale(a["code"], plum=1); self.sale("", cramp=1)
+        self.assertTrue(self.me("a")["arrived"])
+        run = self.app.test_cli_runner()
+        with mock.patch.object(rules, "now", lambda: at("2026-12-17 09:00")):
+            out = run.invoke(args=["clear-onsite"], input="y\n").output
+        self.assertIn("不能清", out)
+        self.assertTrue(self.me("a")["arrived"])                   # 展期中拒絕執行
+        with mock.patch.object(rules, "now", lambda: at("2026-12-11 20:00")):
+            out = run.invoke(args=["clear-onsite"], input="n\n").output
+            self.assertTrue(self.me("a")["arrived"])               # 回答否就不動
+            out = run.invoke(args=["clear-onsite"], input="y\n").output
+        self.assertIn("發放 2 筆、結帳 2 筆", out)
+        s = self.me("a")
+        self.assertEqual((s["arrived"], s["rewards"]["gummy"], s["rewards"]["onsite_uses"]), (False, "ready", 0))
+        self.assertEqual((s["rewards"]["prize"], s["quiz_done"], s["distance"]), ("p88", True, "half"))
+        c = self.conn()
+        self.assertEqual([c.execute(f"SELECT COUNT(*) c FROM {t}").fetchone()["c"]
+                          for t in ("claims", "sales", "sale_items", "staff_log")], [0, 0, 0, 0])
+        self.clock = at("2026-12-17 13:00")
+        self.assertEqual(self.checkin("a").get_json()["given"], ["gummy", "bonus"])   # 正式開展時可以重新領
+
+    def test_content_is_marked_reviewed(self):
+        self.assertTrue(self.c("x").get("/api/config").get_json()["reviewed"])
+        self.assertNotIn("草稿", __import__("content").plan_message("full"))
+
     def test_old_database_is_upgraded(self):
         import sqlite3
         import db as dbm

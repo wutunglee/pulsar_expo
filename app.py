@@ -8,6 +8,7 @@ import secrets
 import time
 import urllib.parse
 from datetime import datetime, timedelta
+from urllib.parse import parse_qs, urlparse
 from functools import wraps
 
 from flask import (Flask, Response, g, jsonify, redirect, render_template, request,
@@ -190,21 +191,28 @@ def create_app(test_config=None):
     def body():
         return request.get_json(silent=True) or {}
 
+    def clean_src(v):
+        v = str(v or "").strip().lower()[:20]
+        return v if v and all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in v) else ""
+
     def upsert_user(uid, name, friend=None, is_new=False):
         """建立或更新參加者。friend=None 表示這次不動好友狀態。
         is_new 只在第一次建立時寫入：活動期間才加入的好友為 True。"""
         conn = db()
+        src = clean_src(request.cookies.get("pending_src")) or None
         if rules.get_user(conn, uid):
             if name:
                 conn.execute("UPDATE users SET name=? WHERE id=?", (name[:60], uid))
             if friend is not None:
                 conn.execute("UPDATE users SET is_friend=? WHERE id=?", (int(friend), uid))
+            if src:
+                conn.execute("UPDATE users SET source=? WHERE id=? AND source IS NULL", (src, uid))
         else:
             conn.execute(
-                "INSERT INTO users(id, name, code, is_friend, is_new, created_at) "
-                "VALUES(?,?,?,?,?,?)",
+                "INSERT INTO users(id, name, code, is_friend, is_new, created_at, source) "
+                "VALUES(?,?,?,?,?,?,?)",
                 (uid, name[:60], new_code(), int(bool(friend)), int(bool(is_new)),
-                 rules.iso(now())))
+                 rules.iso(now()), src))
 
     def set_inviter(uid, code):
         """回傳是否成功設定邀請人。"""
@@ -263,7 +271,17 @@ def create_app(test_config=None):
     @app.get("/")
     def index():
         resp = Response(render_template("index.html"))
-        ref = request.args.get("ref", "").strip().upper()
+        # 從 LIFF 連結進來時，LINE 會先把原本的參數包在 liff.state 裡，兩種位置都要讀
+        state = parse_qs(urlparse(request.args.get("liff.state", "")).query)
+
+        def arg(name):
+            return request.args.get(name) or (state.get(name) or [""])[0]
+        src = clean_src(arg("src"))
+        if src:
+            # 廣告、傳單各用不同的 ?src=，第一次建立資料時記下來，後台看得到各來源帶進多少人
+            resp.set_cookie("pending_src", src, max_age=30 * 86400, httponly=True,
+                            samesite="Lax", secure=app.config["SESSION_COOKIE_SECURE"])
+        ref = arg("ref").strip().upper()
         if ref.isalnum() and len(ref) == 5:
             # 朋友點邀請連結時還沒有身分，先記住邀請碼，等他拿到專屬連結再套用
             resp.set_cookie("pending_ref", ref, max_age=30 * 86400, httponly=True,
@@ -828,6 +846,11 @@ def create_app(test_config=None):
             "users": one("SELECT COUNT(*) FROM users"),
             "friends": one("SELECT COUNT(*) FROM users WHERE is_friend=1"),
             "new_friends": one("SELECT COUNT(*) FROM users WHERE is_friend=1 AND is_new=1"),
+            "by_source": rows(
+                "SELECT COALESCE(source, '') source, COUNT(*) n, SUM(is_friend) friends, "
+                "SUM(is_new) new_friends, SUM(distance IS NOT NULL) reserved, "
+                "SUM(arrived_at IS NOT NULL) arrived FROM users GROUP BY COALESCE(source, '') "
+                "ORDER BY n DESC"),
             "reserved": one("SELECT COUNT(*) FROM users WHERE distance IS NOT NULL"),
             "arrived": one("SELECT COUNT(*) FROM users WHERE arrived_at IS NOT NULL"),
             "quiz_done": one("SELECT COUNT(*) FROM (SELECT user_id FROM quiz GROUP BY user_id "
@@ -1042,6 +1065,30 @@ def create_app(test_config=None):
         return jsonify({"ok": True, "items": product_rows(only_active=False)})
 
     # ---------- 個資刪除（命令列）----------
+
+    @app.cli.command("clear-onsite")
+    def clear_onsite():
+        """flask clear-onsite：開展前清掉排練留下的現場紀錄（報到、發放、結帳、操作紀錄）。
+        領券、翻牌、答題、提問、邀請都不動。展期開始後不能執行。"""
+        import click
+        first = min(rules.EVENT_DAYS)
+        if rules.day_key(rules.now()) >= first:
+            click.echo(f"今天已經是 {first} 或之後，現場紀錄是真的，不能清。")
+            return
+        conn = dbm.connect(app.config["DB_PATH"])
+        n = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+             for t in ("claims", "sales", "staff_log")}
+        arrived = conn.execute("SELECT COUNT(*) FROM users WHERE arrived_at IS NOT NULL").fetchone()[0]
+        click.echo(f"會清掉：發放 {n['claims']} 筆、結帳 {n['sales']} 筆、操作紀錄 {n['staff_log']} 筆、"
+                   f"到場註記 {arrived} 人。")
+        if not click.confirm("確定清除？"):
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        for t in ("sale_items", "sales", "claims", "staff_log", "onsite_uses"):
+            conn.execute(f"DELETE FROM {t}")
+        conn.execute("UPDATE users SET arrived_at=NULL")
+        conn.execute("COMMIT")
+        click.echo("已清除。記得把 .env 的 REHEARSAL_DAY 那一行刪掉，再重啟服務。")
 
     @app.cli.command("delete-user")
     def delete_user():

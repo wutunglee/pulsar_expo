@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
     arrived_at  TEXT,                      -- 攤位人員報到的時間
     plan_sent_at TEXT,                     -- 補給時間表已傳到他的 LINE
     consent_at  TEXT,
-    created_at  TEXT NOT NULL
+    created_at  TEXT NOT NULL,
+    source      TEXT                       -- 從哪個連結進來（?src=），例如 meta、flyer；第一次進來時記下
 );
 CREATE INDEX IF NOT EXISTS idx_users_invited_by ON users(invited_by);
 
@@ -138,7 +139,9 @@ def connect(path):
 
 
 def migrate(conn):
-    """舊資料庫升級。staff_log.user_id 原本不能是空的，散客結帳需要它可以空。"""
+    """舊資料庫升級。staff_log.user_id 原本不能是空的，散客結帳需要它可以空；users 補上 source 欄。"""
+    if "source" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
+        conn.execute("ALTER TABLE users ADD COLUMN source TEXT")
     cols = {r["name"]: r for r in conn.execute("PRAGMA table_info(staff_log)")}
     if cols["user_id"]["notnull"]:
         conn.execute("PRAGMA foreign_keys=OFF")

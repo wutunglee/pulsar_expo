@@ -32,6 +32,9 @@ const table = (head, rows) => `<table><tr>${head.map((h, i) => `<th class="${i ?
     <div class="tiles">${tile('答完 3 題', d.quiz_done)}${tile('沒有券的結帳筆數', d.walkin_n)}${tile('折扣讓利合計', money(d.sales_list_total - d.sales_total))}</div>
     <div class="tiles">${tile('被朋友揪來', d.invited)}${tile('其中是新好友', d.invited_new)}${tile('提問數', d.questions)}${tile('還沒回覆的提問', d.questions_open)}</div>
     <section class="panel"><h3>每日到攤位人數</h3>${table(['日期', '人數'], d.arrived_by_day.map(x => [x.day, x.n]))}</section>
+    <section class="panel"><h3>從哪裡進來</h3>
+      <p class="note">連結後面加 ?src=名稱 就會分開統計，例如廣告用 ?src=meta、傳單用 ?src=flyer。沒有加的算在「未標示」。</p>
+      ${table(['來源', '進來', '是好友', '新好友', '已領券', '到攤位'], d.by_source.map(x => [x.source || '未標示', x.n, x.friends, x.new_friends, x.reserved, x.arrived]))}</section>
     <section class="panel"><h3>每日收款（收攤對帳用）</h3>${table(['日期', '筆數', '合計', '現金', 'LINE Pay'], d.sales_by_day.map(x => [x.day, x.n, money(x.total), money(x.cash), money(x.linepay)]))}</section>
     <section class="panel"><h3>各種獎的成效</h3>
       <p class="note">「有買的人數」是抽到這個獎、到現場至少結帳一次的人。</p>
