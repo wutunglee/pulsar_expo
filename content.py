@@ -141,8 +141,9 @@ PRIZE_BASE = "勁速補現場每盒 600 元，不另外打折。"
 # onsite：有券的人的現場價，設了就不再打折。multi：沒有券的人買 2 件以上的官網多件價。
 # tag：抽獎特價對應的商品類別（見 rules.SPECIAL）。
 # 現場商品。price＝官網價，onsite＝擺攤價目表上的現場價（都是十元的倍數，不用找零）。
+# multi＝多件價（同一組 grp 合計買到 multi_min 件以上，每件這個價；multi_min 沒寫＝2）。
 # 改這份清單要同時把 PRICE_LIST_VERSION 加一，啟動時才會把資料庫裡的價格換成新的。
-PRICE_LIST_VERSION = 2
+PRICE_LIST_VERSION = 3
 PRODUCTS = [
     {"id": "mini", "cat": "現場限定", "name": "小禮包（氮能雙效膠 1 包＋軟糖 1 條）", "price": 70, "onsite": 70},
     {"id": "flask", "cat": "現場限定", "name": "軟水壺", "price": 299, "onsite": 250, "tag": "flask"},
@@ -151,20 +152,20 @@ PRODUCTS = [
     {"id": "pack42", "cat": "賽事補給包", "name": "全馬 42K 補給包", "price": 1253, "onsite": 1200},
     {"id": "pack515", "cat": "賽事補給包", "name": "標鐵 515 補給包", "price": 675, "onsite": 650},
     {"id": "pack226", "cat": "賽事補給包", "name": "超鐵 226 補給包", "price": 2339, "onsite": 2300},
-    {"id": "noxx_e", "cat": "賽中補給", "name": "氮能雙效膠 接骨木莓", "price": 680, "onsite": 650, "tag": "noxx"},
-    {"id": "noxx_p", "cat": "賽中補給", "name": "氮能雙效膠 搖滾話梅", "price": 680, "onsite": 650, "tag": "noxx"},
+    {"id": "noxx_e", "cat": "賽中補給", "name": "氮能雙效膠 接骨木莓", "price": 680, "onsite": 650, "tag": "noxx", "multi": 600, "grp": "noxx"},
+    {"id": "noxx_p", "cat": "賽中補給", "name": "氮能雙效膠 搖滾話梅", "price": 680, "onsite": 650, "tag": "noxx", "multi": 600, "grp": "noxx"},
     {"id": "cramp", "cat": "賽中補給", "name": "勁速補", "price": 780, "onsite": 600, "tag": "cramp"},
-    {"id": "gum_mc", "cat": "賽中補給", "name": "軟糖 桑椹 含咖啡因", "price": 249, "onsite": 230, "tag": "gummy"},
-    {"id": "gum_m", "cat": "賽中補給", "name": "軟糖 桑椹 無咖啡因", "price": 249, "onsite": 230, "tag": "gummy"},
-    {"id": "gum_pc", "cat": "賽中補給", "name": "軟糖 百香果 含咖啡因", "price": 249, "onsite": 230, "tag": "gummy"},
-    {"id": "gum_p", "cat": "賽中補給", "name": "軟糖 百香果 無咖啡因", "price": 249, "onsite": 230, "tag": "gummy"},
-    {"id": "heat", "cat": "沖泡飲", "name": "熱浪檸檬 沖泡飲", "price": 699, "onsite": 670},
-    {"id": "cool", "cat": "沖泡飲", "name": "酷浪檸檬 沖泡飲", "price": 799, "onsite": 760},
-    {"id": "plum", "cat": "沖泡飲", "name": "搖滾話梅 沖泡飲", "price": 799, "onsite": 760},
-    {"id": "creatine", "cat": "訓練與保養", "name": "純肌酸", "price": 539, "onsite": 520},
+    {"id": "gum_mc", "cat": "賽中補給", "name": "軟糖 桑椹 含咖啡因", "price": 249, "onsite": 230, "tag": "gummy", "multi": 200, "multi_min": 3, "grp": "gummy"},
+    {"id": "gum_m", "cat": "賽中補給", "name": "軟糖 桑椹 無咖啡因", "price": 249, "onsite": 230, "tag": "gummy", "multi": 200, "multi_min": 3, "grp": "gummy"},
+    {"id": "gum_pc", "cat": "賽中補給", "name": "軟糖 百香果 含咖啡因", "price": 249, "onsite": 230, "tag": "gummy", "multi": 200, "multi_min": 3, "grp": "gummy"},
+    {"id": "gum_p", "cat": "賽中補給", "name": "軟糖 百香果 無咖啡因", "price": 249, "onsite": 230, "tag": "gummy", "multi": 200, "multi_min": 3, "grp": "gummy"},
+    {"id": "heat", "cat": "沖泡飲", "name": "熱浪檸檬 沖泡飲", "price": 699, "onsite": 670, "multi": 620, "grp": "drink"},
+    {"id": "cool", "cat": "沖泡飲", "name": "酷浪檸檬 沖泡飲", "price": 799, "onsite": 760, "multi": 700, "grp": "drink"},
+    {"id": "plum", "cat": "沖泡飲", "name": "搖滾話梅 沖泡飲", "price": 799, "onsite": 760, "multi": 700, "grp": "drink"},
+    {"id": "creatine", "cat": "訓練與保養", "name": "純肌酸", "price": 539, "onsite": 520, "multi": 500},
     {"id": "ribose", "cat": "訓練與保養", "name": "純核糖", "price": 699, "onsite": 660},
-    {"id": "glutamine", "cat": "訓練與保養", "name": "左旋麩醯胺酸", "price": 1190, "onsite": 1100},
+    {"id": "glutamine", "cat": "訓練與保養", "name": "左旋麩醯胺酸", "price": 1190, "onsite": 1100, "multi": 1000},
     {"id": "lemon", "cat": "訓練與保養", "name": "清勁檸 口含錠", "price": 659, "onsite": 630},
-    {"id": "epa", "cat": "訓練與保養", "name": "高濃度 EPA 魚油", "price": 799, "onsite": 780},
-    {"id": "spm", "cat": "訓練與保養", "name": "SPM Omega Elite", "price": 2280, "onsite": 2100},
+    {"id": "epa", "cat": "訓練與保養", "name": "高濃度 EPA 魚油", "price": 1099, "onsite": 1090, "multi": 790},
+    {"id": "spm", "cat": "訓練與保養", "name": "SPM Omega Elite", "price": 2280, "onsite": 2100, "multi": 2000},
 ]

@@ -280,8 +280,9 @@ def price_cart(items, prize=None, member=True, used=0):
     """算一張單。items：[(商品 dict, 數量)]。回傳每樣的小計、總額。所有金額都是十元的倍數。
 
     每樣商品有官網價（price）和價目表上的現場價（onsite，沒設就用官網價）。
-    沒有券：現場價。
-    有券：現場價，和「官網價 93 折（捨去到十元）」取便宜的。再依抽到的獎調整：
+    多件價（multi）：同一組（grp，例如軟糖四個口味）合計買到 multi_min 件以上，每件用多件價。有沒有券都適用。
+    沒有券：現場價或多件價。
+    有券：上面的價，和「官網價 93 折（捨去到十元）」取便宜的。再依抽到的獎調整：
       p88   兩件以上，每件和「官網價 88 折（捨去到十元）」取便宜的
       half  兩件以上，可再折的商品裡官網價最低的一件，用官網價的一半（捨去到十元）
       特價類 指定商品用特價，每人合計最多 cap 件（used 是之前用掉的）；省最多的先套
@@ -297,6 +298,15 @@ def price_cart(items, prize=None, member=True, used=0):
         onsite = u["p"].get("onsite")
         u["price"], u["how"] = (onsite, "現場價") if onsite else (u["list"], "官網價")
         u["fixed"] = bool(onsite) and onsite <= _floor10(u["list"] * 0.88)
+    in_group = {}
+    for u in units:
+        g = u["p"].get("grp") or u["p"]["id"]
+        in_group[g] = in_group.get(g, 0) + 1
+    for u in units:                                   # 多件價：有沒有券都適用
+        multi = u["p"].get("multi")
+        if multi and multi < u["price"] and \
+                in_group[u["p"].get("grp") or u["p"]["id"]] >= (u["p"].get("multi_min") or 2):
+            u["price"], u["how"] = multi, "多件價"
     if member:
         for u in units:
             base = _floor10(u["list"] * BASE_RATE)

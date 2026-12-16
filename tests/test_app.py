@@ -409,13 +409,13 @@ class TestCheckout(Base):
         c = self.cart("half", noxx_e=1, gum_m=1)
         self.assertEqual((c["total"], c["lines"][1]["how"]), (630 + 120, "半價"))
         self.assertEqual(self.cart("half", noxx_e=1)["total"], 630)
-        self.assertEqual(self.cart("half", spm=8)["total"], 1140 + 2100 * 7)      # 一件半價，其餘現場價
+        self.assertEqual(self.cart("half", spm=8)["total"], 1140 + 2000 * 7)      # 一件半價，其餘多件價
         self.assertEqual(self.cart("half", cramp=2)["total"], 1200)               # 只有勁速補就沒得折
 
     def test_special_price_capped_per_person(self):
         c = self.cart("gum200", gum_m=2, gum_pc=1)
-        self.assertEqual((c["total"], sum(l["special"] for l in c["lines"])), (200 + 200 + 230, 2))
-        self.assertEqual(self.cart("gum200", used=1, gum_m=3)["total"], 200 + 230 + 230)
+        self.assertEqual((c["total"], sum(l["special"] for l in c["lines"])), (200 * 3, 0))        # 三盒已經是多件價 200，不佔特價額度
+        self.assertEqual(self.cart("gum200", used=1, gum_m=2)["total"], 200 + 230)
         self.assertEqual(self.cart("gum200", used=2, gum_m=1)["total"], 230)
         self.assertEqual(self.cart("flask100", flask=1, noxx_e=1)["total"], 100 + 630)   # 其他東西 93 折
         self.assertEqual(self.cart("flask100", gum_m=1)["total"], 230)                   # 沒買指定商品
@@ -482,7 +482,7 @@ class TestCheckout(Base):
         a = self.join("a")
         self.clock = at("2026-12-17 13:00")
         q = self.quote(a["code"], noxx_e=2).get_json()
-        self.assertEqual((q["member"], q["prize"], q["total"]), (True, None, 630 * 2))
+        self.assertEqual((q["member"], q["prize"], q["total"]), (True, None, 600 * 2))                     # 兩盒有多件價
 
     def test_gift_prize_handed_once_with_checkin(self):
         a = self.join("a")
@@ -1000,6 +1000,24 @@ class TestPriceList(Base):
             if p["id"] != "cramp":
                 two = rules.price_cart([(p, 2)], "p88")["total"]
                 self.assertLessEqual(two, 2 * int(p["price"] * 0.88 + 0.5), p["id"])    # 88 折
+
+    def test_multi_buy_prices(self):
+        import content
+        P = {p["id"]: p for p in content.PRODUCTS}
+        cart = lambda prize=None, member=False, **it: rules.price_cart([(P[k], v) for k, v in it.items()], prize, member)["total"]
+        self.assertEqual(cart(cool=2), 1400)
+        self.assertEqual(cart(cool=1, plum=1), 1400)                  # 同一組可以混口味
+        self.assertEqual(cart(cool=1, heat=1), 700 + 620)
+        self.assertEqual(cart(heat=2), 1240)
+        self.assertEqual(cart(noxx_e=1, noxx_p=1), 1200)
+        self.assertEqual((cart(gum_m=2), cart(gum_m=1, gum_p=1, gum_pc=1), cart(gum_m=4)), (460, 600, 800))   # 軟糖 3 盒起
+        self.assertEqual((cart(creatine=2), cart(glutamine=2), cart(spm=2)), (1000, 2000, 4000))
+        self.assertEqual((cart(epa=1), cart(epa=2), cart(epa=3)), (1090, 1580, 2370))
+        self.assertEqual(cart(cool=1, noxx_e=1), 760 + 650)           # 不同組不算
+        self.assertEqual((cart(cramp=2), cart(ribose=2)), (1200, 1320))   # 沒有多件價的品項
+        self.assertEqual(cart(member=True, cool=2), 1400)             # 有券：多件價比 93 折便宜就用多件價
+        self.assertEqual(cart("p88", True, noxx_e=2), 590 * 2)        # 抽到 88 折更便宜，用 88 折
+        self.assertEqual(cart("deal500", True, noxx_e=2), 1000)       # 特價照舊
 
     def test_new_price_list_replaces_prices_once(self):
         import db as dbm, content

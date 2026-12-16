@@ -187,7 +187,7 @@ function drawShop() {
     : `${esc(u.name) || esc(u.code)}｜${pz ? esc(pz.title) : '還沒翻牌，93 折'}`;
   const cats = [...new Set(PRODUCTS.map(p => p.cat))];
   const grid = cats.map(c => `<p class="note">${esc(c)}</p><div class="prods">${PRODUCTS.filter(p => p.cat === c).map(p =>
-      `<button data-add="${esc(p.id)}" class="${CART[p.id] ? 'sel' : ''}"><span>${esc(p.name)}</span><small>${money(p.onsite || p.price)}${CART[p.id] ? `　×${CART[p.id]}` : ''}</small></button>`).join('')}</div>`).join('');
+      `<button data-add="${esc(p.id)}" class="${CART[p.id] ? 'sel' : ''}"><span>${esc(p.name)}</span><small>${money(p.onsite || p.price)}${p.multi ? `｜${p.multi_min || 2} 件 ${money(p.multi * (p.multi_min || 2))}` : ''}${CART[p.id] ? `　×${CART[p.id]}` : ''}</small></button>`).join('')}</div>`).join('');
   const q = QUOTE;
   const lines = q ? q.lines.map(l => `<div class="cartline"><div><b>${esc(l.name)}</b><span>${esc(l.how)}</span></div>
       <div class="qty"><button data-dec="${esc(l.id)}" aria-label="減一">−</button><b>${l.qty}</b><button data-add="${esc(l.id)}" aria-label="加一">＋</button></div>

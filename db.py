@@ -100,7 +100,9 @@ CREATE TABLE IF NOT EXISTS products (
     tag    TEXT NOT NULL DEFAULT '',      -- gummy / flask / cramp / noxx：抽獎特價對應的類別
     price  INTEGER NOT NULL,              -- 官網價
     onsite INTEGER,                       -- 價目表上的現場價（十元的倍數）
-    multi  INTEGER,                       -- 沒有券的人買 2 件以上的單價
+    multi  INTEGER,                       -- 多件價：同一組買到 multi_min 件以上，每件這個價
+    multi_min INTEGER,                    -- 幾件起算多件價（沒填＝2）
+    grp    TEXT,                          -- 多件價的分組（同組可混搭，例如軟糖四個口味）；沒填＝只算自己
     active INTEGER NOT NULL DEFAULT 1,
     sort   INTEGER NOT NULL DEFAULT 0
 );
@@ -150,6 +152,11 @@ def migrate(conn):
     """舊資料庫升級。staff_log.user_id 原本不能是空的，散客結帳需要它可以空；users 補上 source 欄。"""
     if "source" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
         conn.execute("ALTER TABLE users ADD COLUMN source TEXT")
+    pcols = {r["name"] for r in conn.execute("PRAGMA table_info(products)")}
+    if "multi_min" not in pcols:
+        conn.execute("ALTER TABLE products ADD COLUMN multi_min INTEGER")
+    if "grp" not in pcols:
+        conn.execute("ALTER TABLE products ADD COLUMN grp TEXT")
     cols = {r["name"]: r for r in conn.execute("PRAGMA table_info(staff_log)")}
     if cols["user_id"]["notnull"]:
         conn.execute("PRAGMA foreign_keys=OFF")
@@ -180,9 +187,10 @@ def seed_products(conn, products):
         return
     for i, p in enumerate(products):
         conn.execute(
-            "INSERT INTO products(id, name, cat, tag, price, onsite, multi, sort) VALUES(?,?,?,?,?,?,?,?)",
+            "INSERT INTO products(id, name, cat, tag, price, onsite, multi, multi_min, grp, sort) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
             (p["id"], p["name"], p.get("cat", ""), p.get("tag", ""), p["price"],
-             p.get("onsite"), p.get("multi"), i))
+             p.get("onsite"), p.get("multi"), p.get("multi_min"), p.get("grp"), i))
 
 
 def apply_price_list(conn, products, version):
@@ -192,11 +200,13 @@ def apply_price_list(conn, products, version):
         return
     for i, p in enumerate(products):
         conn.execute(
-            "INSERT INTO products(id, name, cat, tag, price, onsite, multi, sort) VALUES(?,?,?,?,?,?,?,?) "
+            "INSERT INTO products(id, name, cat, tag, price, onsite, multi, multi_min, grp, sort) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT(id) DO UPDATE SET name=excluded.name, cat=excluded.cat, tag=excluded.tag, "
-            "price=excluded.price, onsite=excluded.onsite, multi=excluded.multi, sort=excluded.sort",
+            "price=excluded.price, onsite=excluded.onsite, multi=excluded.multi, "
+            "multi_min=excluded.multi_min, grp=excluded.grp, sort=excluded.sort",
             (p["id"], p["name"], p.get("cat", ""), p.get("tag", ""), p["price"],
-             p.get("onsite"), p.get("multi"), i))
+             p.get("onsite"), p.get("multi"), p.get("multi_min"), p.get("grp"), i))
     conn.execute(f"PRAGMA user_version = {int(version)}")
 
 

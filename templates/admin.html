@@ -122,6 +122,7 @@ function drawProducts(items) {
       <div class="row">
         <label>官網價<input data-f="price" inputmode="numeric" value="${p.price || ''}"></label>
         <label>現場價<input data-f="onsite" inputmode="numeric" value="${p.onsite || ''}" placeholder="不填"></label>
+        <label>多件價（每件）<input data-f="multi" inputmode="numeric" value="${p.multi || ''}" placeholder="不填"></label>
         <label>分類<input data-f="cat" value="${esc(p.cat || '')}"></label>
       </div>
       <label>抽獎特價對應<select data-f="tag">${Object.entries(TAGS).map(([k, v]) => `<option value="${k}" ${k === (p.tag || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -134,7 +135,7 @@ function drawProducts(items) {
     b.disabled = true;
     const r = await (await fetch('/api/admin/product?token=' + encodeURIComponent(token), {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({id: row.dataset.row, name: f('name').value, cat: f('cat').value, tag: f('tag').value,
-        price: num(f('price').value), onsite: num(f('onsite').value), multi: old.multi || null,
+        price: num(f('price').value), onsite: num(f('onsite').value), multi: num(f('multi').value),
         active: f('active') ? f('active').checked : true})})).json().catch(() => ({}));
     if (r.ok) return drawProducts(r.items);
     b.disabled = false;
