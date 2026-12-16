@@ -32,6 +32,9 @@ const table = (head, rows) => `<table><tr>${head.map((h, i) => `<th class="${i ?
     <div class="tiles">${tile('答完 3 題', d.quiz_done)}${tile('沒有券的結帳筆數', d.walkin_n)}${tile('折扣讓利合計', money(d.sales_list_total - d.sales_total))}</div>
     <div class="tiles">${tile('被朋友揪來', d.invited)}${tile('其中是新好友', d.invited_new)}${tile('提問數', d.questions)}${tile('還沒回覆的提問', d.questions_open)}</div>
     <section class="panel"><h3>每日到攤位人數</h3>${table(['日期', '人數'], d.arrived_by_day.map(x => [x.day, x.n]))}</section>
+    <section class="panel"><h3>開展提醒</h3>
+      <p class="note">傳一則訊息給已經領券、還是好友的人，附上他自己的券連結。每人只會收到一次，重按不會重複。會算進官方帳號的每月訊息則數。</p>
+      <div id="remind"><p class="muted">讀取中…</p></div></section>
     <section class="panel"><h3>從哪裡進來</h3>
       <p class="note">連結後面加 ?src=名稱 就會分開統計，例如廣告用 ?src=meta、傳單用 ?src=flyer。沒有加的算在「未標示」。</p>
       ${table(['來源', '進來', '是好友', '新好友', '已領券', '到攤位'], d.by_source.map(x => [x.source || '未標示', x.n, x.friends, x.new_friends, x.reserved, x.arrived]))}</section>
@@ -61,7 +64,29 @@ const table = (head, rows) => `<table><tr>${head.map((h, i) => `<th class="${i ?
     <p class="note">「新加入」是活動期間才加好友的人。好友總數的正式數字仍以 LINE 官方帳號後台為準。</p>`;
   loadQuestions();
   loadProducts();
+  loadRemind();
 })();
+
+async function loadRemind(result) {
+  const box = document.getElementById('remind');
+  const r = await (await fetch('/api/admin/remind?token=' + encodeURIComponent(token))).json().catch(() => ({}));
+  if (!r.ok) { box.innerHTML = '<p class="msg bad">讀取失敗</p>'; return; }
+  box.innerHTML = (result || '') + (r.pending
+    ? `<button id="remindAsk">發給 ${r.pending} 個人</button>`
+    : '<p class="muted">目前沒有還沒收到提醒的人。</p>');
+  const ask = document.getElementById('remindAsk');
+  if (ask) ask.onclick = () => {          // 第一下只是確認，第二下才送出
+    box.innerHTML = `<p class="msg">確定要傳送給 ${r.pending} 個人嗎？送出後無法收回。</p>
+      <div class="row2"><button id="remindNo">先不要</button><button class="primary" id="remindGo">確定傳送</button></div>`;
+    document.getElementById('remindNo').onclick = () => loadRemind();
+    document.getElementById('remindGo').onclick = async e => {
+      e.target.disabled = true; e.target.textContent = '傳送中…';
+      const x = await (await fetch('/api/admin/remind?token=' + encodeURIComponent(token), {method: 'POST'})).json().catch(() => ({}));
+      loadRemind(x.ok ? `<p class="msg ok">已傳送 ${x.sent} 則${x.failed ? `，${x.failed} 則失敗（可再按一次重發）` : ''}。</p>`
+        : `<p class="msg bad">${esc(x.error || '傳送失敗')}</p>`);
+    };
+  };
+}
 
 const TAGS = {'': '一般', gummy: '軟糖（抽獎 200 元）', flask: '水壺（抽獎 100 元）', cramp: '勁速補（抽獎 500 元）', noxx: '氮能膠（抽獎 500 元）'};
 function drawProducts(items) {
