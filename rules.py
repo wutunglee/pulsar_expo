@@ -13,7 +13,8 @@
   - 獎項 8 種、一副 16 張（見 DECK）。領券後在家就能抽，到攤位出示 QR code 兌換。
   - 贈品類的獎抽到就送、不用消費，每人一次；發出的張數有總量上限（GIFT_QUOTA）。
   - 折扣類三天都能用；指定商品特價的獎每人合計最多 2 件，其他商品 93 折。
-  - 勁速補現場一律 601 元、不再打折（抽到 500 元的人除外）。沒有券的人用官網價。
+  - 每樣商品照擺攤價目表的現場價（十元的倍數）；勁速補 600 元、不再打折（抽到 500 元的人除外）。
+  - 有券的人另有 93 折保底與抽到的獎，算出來都捨去到十元；沒有券的人就是價目表的價。
   - 結帳由核銷頁點選商品、系統算錢、記錄每一筆（price_cart）。
 """
 import hashlib
@@ -270,48 +271,48 @@ def special_used(db, uid):
         "WHERE s.user_id=? AND s.voided_at IS NULL", (uid,)).fetchone()["c"]
 
 
-def price_cart(items, prize=None, member=True, used=0):
-    """算一張單。items：[(商品 dict, 數量)]。回傳每樣的小計、總額。
+def _floor10(x):
+    """無條件捨去到十元，現場不用找零錢。"""
+    return int(x) // 10 * 10
 
-    沒有券（member=False）：官網價；有多件價的商品買 2 件以上用多件價。
-    有券：有現場價的商品（勁速補）用現場價、不再打折；其他 93 折。再依抽到的獎調整：
-      p88   兩件以上，可打折的商品全部 88 折
-      half  兩件以上，可打折的商品裡最便宜的一件半價、其餘原價；若這樣反而比 93 折貴就用 93 折
+
+def price_cart(items, prize=None, member=True, used=0):
+    """算一張單。items：[(商品 dict, 數量)]。回傳每樣的小計、總額。所有金額都是十元的倍數。
+
+    每樣商品有官網價（price）和價目表上的現場價（onsite，沒設就用官網價）。
+    沒有券：現場價。
+    有券：現場價，和「官網價 93 折（捨去到十元）」取便宜的。再依抽到的獎調整：
+      p88   兩件以上，每件和「官網價 88 折（捨去到十元）」取便宜的
+      half  兩件以上，可再折的商品裡官網價最低的一件，用官網價的一半（捨去到十元）
       特價類 指定商品用特價，每人合計最多 cap 件（used 是之前用掉的）；省最多的先套
       贈品類 沒有額外折扣
+    現場價已經低於官網價 88 折的商品（勁速補）不再參加 88 折與半價。
     """
     units = []
     for p, qty in items:
         for _ in range(qty):
             units.append({"p": p, "list": p["price"]})
     n = len(units)
-    if not member:
-        qty_of = {}
+    for u in units:
+        onsite = u["p"].get("onsite")
+        u["price"], u["how"] = (onsite, "現場價") if onsite else (u["list"], "官網價")
+        u["fixed"] = bool(onsite) and onsite <= _floor10(u["list"] * 0.88)
+    if member:
         for u in units:
-            qty_of[u["p"]["id"]] = qty_of.get(u["p"]["id"], 0) + 1
-        for u in units:
-            multi = u["p"].get("multi")
-            if multi and qty_of[u["p"]["id"]] >= 2:
-                u["price"], u["how"] = multi, "多件價"
-            else:
-                u["price"], u["how"] = u["list"], "官網價"
-    else:
-        for u in units:
-            if u["p"].get("onsite"):
-                u["fixed"], u["price"], u["how"] = True, u["p"]["onsite"], "現場價"
-            else:
-                u["fixed"], u["price"], u["how"] = False, _round(u["list"] * BASE_RATE), "93 折"
+            base = _floor10(u["list"] * BASE_RATE)
+            if base < u["price"]:
+                u["price"], u["how"] = base, "93 折"
         free = [u for u in units if not u["fixed"]]
         if prize == "p88" and n >= 2:
             for u in free:
-                u["price"], u["how"] = _round(u["list"] * 0.88), "88 折"
+                v = _floor10(u["list"] * 0.88)
+                if v < u["price"]:
+                    u["price"], u["how"] = v, "88 折"
         elif prize == "half" and n >= 2 and free:
             cheapest = min(free, key=lambda u: u["list"])
-            alt = sum(u["list"] for u in free) - cheapest["list"] + _round(cheapest["list"] * 0.5)
-            if alt <= sum(u["price"] for u in free):
-                for u in free:
-                    u["price"], u["how"] = u["list"], "原價"
-                cheapest["price"], cheapest["how"] = _round(cheapest["list"] * 0.5), "半價"
+            v = _floor10(cheapest["list"] * 0.5)
+            if v < cheapest["price"]:
+                cheapest["price"], cheapest["how"] = v, "半價"
         elif prize in SPECIAL:
             tags, sp, cap = SPECIAL[prize]
             ok = sorted((u for u in units if u["p"].get("tag") in tags and u["price"] > sp),

@@ -96,7 +96,7 @@ def create_app(test_config=None):
     if app.config["REHEARSAL_DAY"] and app.config["REHEARSAL_DAY"] not in rules.EVENT_DAYS:
         raise RuntimeError("REHEARSAL_DAY 要填展期中的一天，例如 2026-12-17")
 
-    dbm.init(app.config["DB_PATH"], content.PRODUCTS)
+    dbm.init(app.config["DB_PATH"], content.PRODUCTS, content.PRICE_LIST_VERSION)
     _conn = dbm.connect(app.config["DB_PATH"])
     _purged = rules.purge_stale_hands(_conn, set(content.PRIZES))
     _conn.close()

@@ -392,37 +392,37 @@ class TestCheckout(Base):
         return rules.price_cart([(self.P[k], v) for k, v in items.items()], prize, member, used)
 
     def test_walkin_pays_list_price_with_web_multibuy(self):
-        self.assertEqual(self.cart(member=False, noxx_e=1, cramp=1)["total"], 680 + 780)
-        self.assertEqual(self.cart(member=False, cramp=2)["total"], 601 * 2)
+        self.assertEqual(self.cart(member=False, noxx_e=1, cramp=1)["total"], 650 + 600)     # 沒有券：價目表的現場價
+        self.assertEqual(self.cart(member=False, cramp=2)["total"], 600 * 2)
 
     def test_member_baseline_and_crampeace_fixed(self):
         c = self.cart(noxx_e=1, cramp=1)
-        self.assertEqual([(l["amount"], l["how"]) for l in c["lines"]], [(632, "93 折"), (601, "現場價")])
-        self.assertEqual(self.cart(prize="g_gummy", noxx_e=1)["total"], 632)      # 贈品獎買東西是 93 折
+        self.assertEqual([(l["amount"], l["how"]) for l in c["lines"]], [(630, "93 折"), (600, "現場價")])
+        self.assertEqual(self.cart(prize="g_gummy", noxx_e=1)["total"], 630)      # 贈品獎買東西是 93 折
 
     def test_p88_needs_two_and_never_discounts_crampeace(self):
-        self.assertEqual(self.cart("p88", noxx_e=1)["total"], 632)
-        self.assertEqual(self.cart("p88", noxx_e=1, plum=1)["total"], 598 + 703)
-        self.assertEqual(self.cart("p88", noxx_e=1, cramp=1)["total"], 598 + 601)  # 勁速補算件數、不打折
+        self.assertEqual(self.cart("p88", noxx_e=1)["total"], 630)
+        self.assertEqual(self.cart("p88", noxx_e=1, plum=1)["total"], 590 + 700)
+        self.assertEqual(self.cart("p88", noxx_e=1, cramp=1)["total"], 590 + 600)  # 勁速補算件數、不打折
 
     def test_half_cheapest_one_and_never_worse_than_baseline(self):
         c = self.cart("half", noxx_e=1, gum_m=1)
-        self.assertEqual((c["total"], c["lines"][1]["how"]), (680 + 125, "半價"))
-        self.assertEqual(self.cart("half", noxx_e=1)["total"], 632)
-        self.assertEqual(self.cart("half", spm=8)["total"], 2120 * 8)             # 件數多時 93 折比較划算
-        self.assertEqual(self.cart("half", cramp=2)["total"], 1202)               # 只有勁速補就沒得折
+        self.assertEqual((c["total"], c["lines"][1]["how"]), (630 + 120, "半價"))
+        self.assertEqual(self.cart("half", noxx_e=1)["total"], 630)
+        self.assertEqual(self.cart("half", spm=8)["total"], 1140 + 2100 * 7)      # 一件半價，其餘現場價
+        self.assertEqual(self.cart("half", cramp=2)["total"], 1200)               # 只有勁速補就沒得折
 
     def test_special_price_capped_per_person(self):
         c = self.cart("gum200", gum_m=2, gum_pc=1)
-        self.assertEqual((c["total"], sum(l["special"] for l in c["lines"])), (200 + 200 + 232, 2))
-        self.assertEqual(self.cart("gum200", used=1, gum_m=3)["total"], 200 + 232 + 232)
-        self.assertEqual(self.cart("gum200", used=2, gum_m=1)["total"], 232)
-        self.assertEqual(self.cart("flask100", flask=1, noxx_e=1)["total"], 100 + 632)   # 其他東西 93 折
-        self.assertEqual(self.cart("flask100", gum_m=1)["total"], 232)                   # 沒買指定商品
+        self.assertEqual((c["total"], sum(l["special"] for l in c["lines"])), (200 + 200 + 230, 2))
+        self.assertEqual(self.cart("gum200", used=1, gum_m=3)["total"], 200 + 230 + 230)
+        self.assertEqual(self.cart("gum200", used=2, gum_m=1)["total"], 230)
+        self.assertEqual(self.cart("flask100", flask=1, noxx_e=1)["total"], 100 + 630)   # 其他東西 93 折
+        self.assertEqual(self.cart("flask100", gum_m=1)["total"], 230)                   # 沒買指定商品
 
     def test_deal500_covers_crampeace_and_noxx_best_saving_first(self):
         c = self.cart("deal500", cramp=2, noxx_p=1)
-        self.assertEqual(c["total"], 500 + 500 + 601)
+        self.assertEqual(c["total"], 500 + 500 + 600)
         self.assertEqual({l["id"]: l["special"] for l in c["lines"]}, {"cramp": 1, "noxx_p": 1})
 
     def test_sale_records_and_tracks_special_quota(self):
@@ -431,23 +431,23 @@ class TestCheckout(Base):
         self.assertEqual(self.sale(a["code"], total=100, flask=1).status_code, 400)       # 還沒到展期
         self.clock = at("2026-12-17 13:00")
         q = self.quote(a["code"], flask=1, plum=1).get_json()
-        self.assertEqual((q["member"], q["prize"], q["total"], q["list_total"]), (True, "flask100", 100 + 743, 1098))
+        self.assertEqual((q["member"], q["prize"], q["total"], q["list_total"]), (True, "flask100", 100 + 740, 1098))
         r = self.sale(a["code"], total=999, flask=1, plum=1)                             # 畫面金額不對
-        self.assertEqual((r.status_code, r.get_json()["reason"], r.get_json()["total"]), (409, "changed", 843))
+        self.assertEqual((r.status_code, r.get_json()["reason"], r.get_json()["total"]), (409, "changed", 840))
         self.assertEqual(self.me("a")["rewards"]["onsite_uses"], 0)
         r = self.sale(a["code"], pay="linepay", flask=1, plum=1).get_json()
-        self.assertEqual((r["total"], r["user"]["rewards"]["special_left"]), (843, 1))
+        self.assertEqual((r["total"], r["user"]["rewards"]["special_left"]), (840, 1))
         self.assertTrue(self.me("a")["arrived"])
         r2 = self.sale(a["code"], flask=2).get_json()                                    # 只剩 1 個特價
-        self.assertEqual((r2["total"], r2["user"]["rewards"]["special_left"]), (100 + 278, 0))
-        self.assertEqual(self.quote(a["code"], flask=1).get_json()["total"], 278)
+        self.assertEqual((r2["total"], r2["user"]["rewards"]["special_left"]), (100 + 250, 0))
+        self.assertEqual(self.quote(a["code"], flask=1).get_json()["total"], 250)
         t = self.staff_get("/api/staff/today")["sales"]
-        self.assertEqual((t["n"], t["total"], t["cash"], t["linepay"]), (2, 1221, 378, 843))
+        self.assertEqual((t["n"], t["total"], t["cash"], t["linepay"]), (2, 1190, 350, 840))
         self.assertEqual(self.staff("/api/staff/undo", log_id=r2["log_id"]).status_code, 200)
         self.assertEqual(self.me("a")["rewards"]["special_left"], 1)                     # 取消後額度還回去
         d = self.app.test_client().get("/api/admin/stats?token=adm").get_json()
-        self.assertEqual((d["sales_n"], d["sales_total"], d["buyers"]), (1, 843, 1))
-        self.assertEqual(d["by_prize"][0], {"prize": "flask100", "drawn": 1, "gifts": 0, "buyers": 1, "revenue": 843})
+        self.assertEqual((d["sales_n"], d["sales_total"], d["buyers"]), (1, 840, 1))
+        self.assertEqual(d["by_prize"][0], {"prize": "flask100", "drawn": 1, "gifts": 0, "buyers": 1, "revenue": 840})
         self.assertEqual({x["name"]: x["qty"] for x in d["by_product"]}, {"搖滾話梅 沖泡飲": 1, "軟水壺": 1})
         csv_ = self.app.test_client().get("/api/admin/sales.csv?token=adm").get_data(as_text=True)
         self.assertIn("LINE Pay", csv_); self.assertIn("已取消", csv_); self.assertIn("100 元", csv_)
@@ -464,9 +464,9 @@ class TestCheckout(Base):
     def test_walkin_sale_without_voucher(self):
         self.clock = at("2026-12-17 13:00")
         q = self.quote("", cramp=1).get_json()
-        self.assertEqual((q["member"], q["total"]), (False, 780))
+        self.assertEqual((q["member"], q["total"]), (False, 600))
         r = self.sale("", name="小美", cramp=2).get_json()
-        self.assertEqual((r["total"], r["user"]), (1202, None))
+        self.assertEqual((r["total"], r["user"]), (1200, None))
         item = self.staff_get("/api/staff/recent", name="小美")["items"][0]
         self.assertEqual((item["name"], item["code"], item["can_undo"]), ("散客", "", True))
         self.assertEqual(self.staff("/api/staff/undo", name="小美", log_id=r["log_id"]).status_code, 200)
@@ -476,13 +476,13 @@ class TestCheckout(Base):
         x = self.join("x", distance=None)                    # 加了好友但還沒選距離＝還沒領券
         self.clock = at("2026-12-17 13:00")
         q = self.quote(x["code"], noxx_e=1).get_json()
-        self.assertEqual((q["member"], q["total"]), (False, 680))
+        self.assertEqual((q["member"], q["total"]), (False, 650))
 
     def test_undrawn_member_gets_baseline(self):
         a = self.join("a")
         self.clock = at("2026-12-17 13:00")
         q = self.quote(a["code"], noxx_e=2).get_json()
-        self.assertEqual((q["member"], q["prize"], q["total"]), (True, None, 632 * 2))
+        self.assertEqual((q["member"], q["prize"], q["total"]), (True, None, 630 * 2))
 
     def test_gift_prize_handed_once_with_checkin(self):
         a = self.join("a")
@@ -520,14 +520,14 @@ class TestCheckout(Base):
     def test_admin_edits_products(self):
         cl = self.app.test_client()
         items = cl.get("/api/admin/products?token=adm").get_json()["items"]
-        self.assertEqual(len(items), 18)
+        self.assertEqual(len(items), 23)
         self.assertEqual(cl.get("/api/admin/products?token=no").status_code, 401)
         plum = next(p for p in items if p["id"] == "plum")
         r = cl.post("/api/admin/product?token=adm", json={**plum, "price": 750, "active": True})
         self.assertEqual(r.status_code, 200)
         r = cl.post("/api/admin/product?token=adm", json={**next(p for p in items if p["id"] == "towel"), "active": False})
         r = cl.post("/api/admin/product?token=adm", json={"name": "帶勁瓶", "cat": "配件", "price": 199})
-        self.assertEqual(len(r.get_json()["items"]), 19)
+        self.assertEqual(len(r.get_json()["items"]), 24)
         self.assertEqual(cl.post("/api/admin/product?token=adm", json={"name": "", "price": 10}).status_code, 400)
         self.assertEqual(cl.post("/api/admin/product?token=adm", json={"name": "x", "price": "10"}).status_code, 400)
         shown = {p["name"]: p["price"] for p in self.staff_get("/api/staff/products")["items"]}
@@ -613,7 +613,7 @@ class TestCheckout(Base):
         self.assertEqual(cols["user_id"], 0)
         self.assertEqual(conn.execute("SELECT staff FROM staff_log").fetchone()["staff"], "阿志")
         conn.execute("INSERT INTO staff_log(at, staff, action, user_id) VALUES('t', '阿志', 'sale', NULL)")
-        self.assertEqual(conn.execute("SELECT COUNT(*) c FROM products").fetchone()["c"], 18)
+        self.assertEqual(conn.execute("SELECT COUNT(*) c FROM products").fetchone()["c"], 23)
 
     def test_rehearsal_day_lets_staff_try_before_the_event(self):
         app = create_app({"DEV_MODE": True, "DB_PATH": os.path.join(self.tmp.name, "r.db"),
@@ -973,6 +973,49 @@ class TestFriendCheckModes(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPriceList(Base):
+    """價目表：金額都是十元的倍數；改版時資料庫的價格跟著換一次。"""
+
+    def test_every_total_is_a_multiple_of_ten(self):
+        import content, itertools
+        ps = content.PRODUCTS
+        for p in ps:
+            self.assertEqual((p["onsite"] % 10, p["onsite"] <= p["price"]), (0, True), p["id"])
+        for prize in (None, "p88", "half", "gum200", "flask100", "deal500", "g_gummy"):
+            for member in (True, False):
+                for a, b in itertools.combinations(ps, 2):
+                    for qa in (1, 2):
+                        c = rules.price_cart([(a, qa), (b, 1)], prize, member)
+                        self.assertEqual(c["total"] % 10, 0, (prize, member, a["id"], b["id"]))
+                        walk = rules.price_cart([(a, qa), (b, 1)], None, False)["total"]
+                        self.assertLessEqual(c["total"], walk)               # 有券不會比價目表貴
+
+    def test_member_never_pays_more_than_the_old_promise(self):
+        import content
+        for p in content.PRODUCTS:
+            one = rules.price_cart([(p, 1)])["total"]
+            self.assertLessEqual(one, int(p["price"] * 0.93 + 0.5), p["id"])            # 93 折保底
+            if p["id"] != "cramp":
+                two = rules.price_cart([(p, 2)], "p88")["total"]
+                self.assertLessEqual(two, 2 * int(p["price"] * 0.88 + 0.5), p["id"])    # 88 折
+
+    def test_new_price_list_replaces_prices_once(self):
+        import db as dbm, content
+        path = os.path.join(self.tmp.name, "p.db")
+        old = [{"id": "plum", "cat": "沖泡飲", "name": "搖滾話梅 沖泡飲", "price": 799},
+               {"id": "gone", "cat": "配件", "name": "舊商品", "price": 100}]
+        dbm.init(path, old)                                            # 舊版：沒有價目表版本
+        c = dbm.connect(path)
+        c.execute("UPDATE products SET active=0 WHERE id='plum'")
+        dbm.init(path, content.PRODUCTS, content.PRICE_LIST_VERSION)
+        row = c.execute("SELECT price, onsite, active FROM products WHERE id='plum'").fetchone()
+        self.assertEqual(tuple(row), (799, 760, 0))                    # 價格換新，下架狀態不變
+        self.assertEqual(c.execute("SELECT COUNT(*) c FROM products").fetchone()["c"], len(content.PRODUCTS) + 1)
+        c.execute("UPDATE products SET onsite=700 WHERE id='plum'")    # 之後在後台改價
+        dbm.init(path, content.PRODUCTS, content.PRICE_LIST_VERSION)
+        self.assertEqual(c.execute("SELECT onsite FROM products WHERE id='plum'").fetchone()["onsite"], 700)
 
 
 class TestCaps(Base):

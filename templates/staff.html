@@ -182,12 +182,12 @@ async function openShop(u) {
 
 function drawShop() {
   const u = SHOP_FOR, pz = u && u.rewards.prize ? PRIZES[u.rewards.prize] : null;
-  const who = !u ? '沒有券的客人（官網價）'
-    : !u.member ? `${esc(u.name) || esc(u.code)}（還沒領券，官網價）`
+  const who = !u ? '沒有券的客人（現場價）'
+    : !u.member ? `${esc(u.name) || esc(u.code)}（還沒領券，現場價）`
     : `${esc(u.name) || esc(u.code)}｜${pz ? esc(pz.title) : '還沒翻牌，93 折'}`;
   const cats = [...new Set(PRODUCTS.map(p => p.cat))];
   const grid = cats.map(c => `<p class="note">${esc(c)}</p><div class="prods">${PRODUCTS.filter(p => p.cat === c).map(p =>
-      `<button data-add="${esc(p.id)}" class="${CART[p.id] ? 'sel' : ''}"><span>${esc(p.name)}</span><small>${money(u && u.member && p.onsite ? p.onsite : p.price)}${CART[p.id] ? `　×${CART[p.id]}` : ''}</small></button>`).join('')}</div>`).join('');
+      `<button data-add="${esc(p.id)}" class="${CART[p.id] ? 'sel' : ''}"><span>${esc(p.name)}</span><small>${money(p.onsite || p.price)}${CART[p.id] ? `　×${CART[p.id]}` : ''}</small></button>`).join('')}</div>`).join('');
   const q = QUOTE;
   const lines = q ? q.lines.map(l => `<div class="cartline"><div><b>${esc(l.name)}</b><span>${esc(l.how)}</span></div>
       <div class="qty"><button data-dec="${esc(l.id)}" aria-label="減一">−</button><b>${l.qty}</b><button data-add="${esc(l.id)}" aria-label="加一">＋</button></div>
@@ -196,7 +196,7 @@ function drawShop() {
   $('shop').innerHTML = `
     <div class="progress-top"><h3>結帳</h3><button id="shopClose" style="padding:6px 12px;font-size:15px">關閉</button></div>
     <p class="muted">${who}</p>
-    ${u && !u.member ? '<p class="msg bad">他還沒加好友或還沒選距離，所以算官網價。請他先領券，再重新查詢，就有現場價。</p>' : ''}
+    ${u && !u.member ? '<p class="msg bad">他還沒加好友或還沒選距離，所以只算現場價。請他先領券，再重新查詢，就有兌換券的優惠。</p>' : ''}
     ${grid}
     ${q ? `<div class="cart">${lines}
         <div class="total"><span>應收${saved > 0 ? `（官網價 ${money(q.list_total)}，省 ${money(saved)}）` : ''}</span><b>${money(q.total)}</b></div></div>

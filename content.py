@@ -115,7 +115,7 @@ PRIZES = {
             "staff": "兩件以上全部 88 折；只買一件 93 折。"},
     "half": {"short": "第二件\n5 折", "title": "第二件 5 折",
              "detail": "買兩件以上，價格較低的那一件半價。三天都能用。只買一件是 93 折。",
-             "staff": "兩件以上：最便宜的一件半價，其餘原價。只買一件 93 折。"},
+             "staff": "兩件以上：最便宜的一件半價，其餘照現場價。只買一件 93 折。"},
     "deal500": {"short": "一盒\n500 元", "title": "勁速補或氮能雙效膠，每盒 500 元",
                 "detail": "最多 2 盒，可以各一盒。其他商品 93 折，三天都能用。",
                 "staff": "勁速補、氮能雙效膠每盒 500 元，每人合計最多 2 盒。其他 93 折。"},
@@ -135,29 +135,36 @@ PRIZES = {
                "detail": "搖滾話梅口味。到攤位出示 QR code 就能領，不用消費。想買東西的話，全部 93 折。",
                "staff": "贈品一次。買東西 93 折。", "gift": "抽獎贈品：氮能雙效膠（搖滾話梅）1 包"},
 }
-PRIZE_BASE = "勁速補現場每盒 601 元，不另外打折。"
+PRIZE_BASE = "勁速補現場每盒 600 元，不另外打折。"
 
 # 現場販售的商品（第一次啟動時寫進資料庫，之後在後台改）。price 是官網價。
 # onsite：有券的人的現場價，設了就不再打折。multi：沒有券的人買 2 件以上的官網多件價。
 # tag：抽獎特價對應的商品類別（見 rules.SPECIAL）。
+# 現場商品。price＝官網價，onsite＝擺攤價目表上的現場價（都是十元的倍數，不用找零）。
+# 改這份清單要同時把 PRICE_LIST_VERSION 加一，啟動時才會把資料庫裡的價格換成新的。
+PRICE_LIST_VERSION = 2
 PRODUCTS = [
-    {"id": "plum", "cat": "沖泡飲", "name": "搖滾話梅 沖泡飲", "price": 799},
-    {"id": "cool", "cat": "沖泡飲", "name": "酷浪檸檬 沖泡飲", "price": 799},
-    {"id": "heat", "cat": "沖泡飲", "name": "熱浪檸檬 沖泡飲", "price": 699},
-    {"id": "noxx_e", "cat": "賽中補給", "name": "氮能雙效膠 接骨木莓", "price": 680, "tag": "noxx"},
-    {"id": "noxx_p", "cat": "賽中補給", "name": "氮能雙效膠 搖滾話梅", "price": 680, "tag": "noxx"},
-    {"id": "gum_mc", "cat": "賽中補給", "name": "軟糖 桑椹 含咖啡因", "price": 249, "tag": "gummy"},
-    {"id": "gum_m", "cat": "賽中補給", "name": "軟糖 桑椹 無咖啡因", "price": 249, "tag": "gummy"},
-    {"id": "gum_pc", "cat": "賽中補給", "name": "軟糖 百香果 含咖啡因", "price": 249, "tag": "gummy"},
-    {"id": "gum_p", "cat": "賽中補給", "name": "軟糖 百香果 無咖啡因", "price": 249, "tag": "gummy"},
-    {"id": "cramp", "cat": "賽中補給", "name": "勁速補", "price": 780, "onsite": 601,
-     "multi": 601, "tag": "cramp"},
-    {"id": "lemon", "cat": "賽中補給", "name": "清勁檸 口含錠", "price": 659},
-    {"id": "creatine", "cat": "日常保養", "name": "純肌酸", "price": 539},
-    {"id": "ribose", "cat": "日常保養", "name": "純核糖", "price": 699},
-    {"id": "glutamine", "cat": "日常保養", "name": "麩醯胺酸", "price": 1190},
-    {"id": "epa", "cat": "日常保養", "name": "EPA 魚油", "price": 1099},
-    {"id": "spm", "cat": "日常保養", "name": "SPM Omega Elite", "price": 2280},
-    {"id": "flask", "cat": "配件", "name": "軟水壺", "price": 299, "tag": "flask"},
-    {"id": "towel", "cat": "配件", "name": "冰感瞬涼巾", "price": 219},
+    {"id": "mini", "cat": "現場限定", "name": "小禮包（氮能雙效膠 1 包＋軟糖 1 條）", "price": 70, "onsite": 70},
+    {"id": "flask", "cat": "現場限定", "name": "軟水壺", "price": 299, "onsite": 250, "tag": "flask"},
+    {"id": "towel", "cat": "現場限定", "name": "冰感瞬涼巾", "price": 219, "onsite": 200},
+    {"id": "pack21", "cat": "賽事補給包", "name": "半馬 21K 補給包", "price": 575, "onsite": 550},
+    {"id": "pack42", "cat": "賽事補給包", "name": "全馬 42K 補給包", "price": 1253, "onsite": 1200},
+    {"id": "pack515", "cat": "賽事補給包", "name": "標鐵 515 補給包", "price": 675, "onsite": 650},
+    {"id": "pack226", "cat": "賽事補給包", "name": "超鐵 226 補給包", "price": 2339, "onsite": 2300},
+    {"id": "noxx_e", "cat": "賽中補給", "name": "氮能雙效膠 接骨木莓", "price": 680, "onsite": 650, "tag": "noxx"},
+    {"id": "noxx_p", "cat": "賽中補給", "name": "氮能雙效膠 搖滾話梅", "price": 680, "onsite": 650, "tag": "noxx"},
+    {"id": "cramp", "cat": "賽中補給", "name": "勁速補", "price": 780, "onsite": 600, "tag": "cramp"},
+    {"id": "gum_mc", "cat": "賽中補給", "name": "軟糖 桑椹 含咖啡因", "price": 249, "onsite": 230, "tag": "gummy"},
+    {"id": "gum_m", "cat": "賽中補給", "name": "軟糖 桑椹 無咖啡因", "price": 249, "onsite": 230, "tag": "gummy"},
+    {"id": "gum_pc", "cat": "賽中補給", "name": "軟糖 百香果 含咖啡因", "price": 249, "onsite": 230, "tag": "gummy"},
+    {"id": "gum_p", "cat": "賽中補給", "name": "軟糖 百香果 無咖啡因", "price": 249, "onsite": 230, "tag": "gummy"},
+    {"id": "heat", "cat": "沖泡飲", "name": "熱浪檸檬 沖泡飲", "price": 699, "onsite": 670},
+    {"id": "cool", "cat": "沖泡飲", "name": "酷浪檸檬 沖泡飲", "price": 799, "onsite": 760},
+    {"id": "plum", "cat": "沖泡飲", "name": "搖滾話梅 沖泡飲", "price": 799, "onsite": 760},
+    {"id": "creatine", "cat": "訓練與保養", "name": "純肌酸", "price": 539, "onsite": 520},
+    {"id": "ribose", "cat": "訓練與保養", "name": "純核糖", "price": 699, "onsite": 660},
+    {"id": "glutamine", "cat": "訓練與保養", "name": "左旋麩醯胺酸", "price": 1190, "onsite": 1100},
+    {"id": "lemon", "cat": "訓練與保養", "name": "清勁檸 口含錠", "price": 659, "onsite": 630},
+    {"id": "epa", "cat": "訓練與保養", "name": "高濃度 EPA 魚油", "price": 799, "onsite": 780},
+    {"id": "spm", "cat": "訓練與保養", "name": "SPM Omega Elite", "price": 2280, "onsite": 2100},
 ]

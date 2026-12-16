@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS products (
     cat    TEXT NOT NULL DEFAULT '',
     tag    TEXT NOT NULL DEFAULT '',      -- gummy / flask / cramp / noxx：抽獎特價對應的類別
     price  INTEGER NOT NULL,              -- 官網價
-    onsite INTEGER,                       -- 有券的人的現場價（設了就不再打折）
+    onsite INTEGER,                       -- 價目表上的現場價（十元的倍數）
     multi  INTEGER,                       -- 沒有券的人買 2 件以上的單價
     active INTEGER NOT NULL DEFAULT 1,
     sort   INTEGER NOT NULL DEFAULT 0
@@ -185,9 +185,25 @@ def seed_products(conn, products):
              p.get("onsite"), p.get("multi"), i))
 
 
-def init(path, products=()):
+def apply_price_list(conn, products, version):
+    """價目表改版時，把資料庫裡的商品換成新清單的品名、分類與價格（一個版本只做一次）。
+    清單裡沒有的舊商品留著不動；上下架狀態不變。之後在後台改的價格不會被蓋掉，直到下一次改版。"""
+    if not version or conn.execute("PRAGMA user_version").fetchone()[0] >= version:
+        return
+    for i, p in enumerate(products):
+        conn.execute(
+            "INSERT INTO products(id, name, cat, tag, price, onsite, multi, sort) VALUES(?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET name=excluded.name, cat=excluded.cat, tag=excluded.tag, "
+            "price=excluded.price, onsite=excluded.onsite, multi=excluded.multi, sort=excluded.sort",
+            (p["id"], p["name"], p.get("cat", ""), p.get("tag", ""), p["price"],
+             p.get("onsite"), p.get("multi"), i))
+    conn.execute(f"PRAGMA user_version = {int(version)}")
+
+
+def init(path, products=(), price_list_version=0):
     conn = connect(path)
     conn.executescript(SCHEMA)
     migrate(conn)
     seed_products(conn, products)
+    apply_price_list(conn, products, price_list_version)
     conn.close()
