@@ -823,7 +823,8 @@ def create_app(test_config=None):
         out = {"day": rules.day_key(n), "is_event_day": bool(d),
                "friend_check": app.config["FRIEND_CHECK"]}
         for r in rules.PHYSICAL:
-            out[r] = {"cap": d[r] if d else 0, "left": rules.left_today(db(), r, n)}
+            out[r] = {"cap": rules.day_cap(db(), rules.day_key(n), r) if d else 0,
+                      "left": rules.left_today(db(), r, n)}
         s = db().execute(
             "SELECT COUNT(*) n, COALESCE(SUM(total),0) total, "
             "COALESCE(SUM(CASE WHEN pay='cash' THEN total END),0) cash, "
@@ -1026,6 +1027,34 @@ def create_app(test_config=None):
     @need_admin
     def admin_products():
         return jsonify({"ok": True, "items": product_rows(only_active=False)})
+
+    @app.get("/api/admin/caps")
+    @need_admin
+    def admin_caps():
+        """每天每種贈品：上限、預設上限、已發出幾份。"""
+        conn = db()
+        return jsonify({"ok": True, "today": rules.day_key(now()), "days": [
+            {"day": day, "items": [
+                {"reward": r, "cap": rules.day_cap(conn, day, r), "base": v[r],
+                 "used": rules.day_used(conn, day, r)} for r in rules.PHYSICAL]}
+            for day, v in rules.EVENT_DAYS.items()]})
+
+    @app.post("/api/admin/cap")
+    @need_admin
+    def admin_cap_save():
+        """調整某一天某種贈品的份數上限，存檔後馬上生效。不能低於當天已經發出的數量。"""
+        b, conn = body(), db()
+        day, reward, cap = b.get("day"), b.get("reward"), b.get("cap")
+        if day not in rules.EVENT_DAYS or reward not in rules.PHYSICAL:
+            return err("日期或品項不對")
+        if not isinstance(cap, int) or isinstance(cap, bool) or not 0 <= cap <= 5000:
+            return err("份數請填 0 到 5000 的整數")
+        used = rules.day_used(conn, day, reward)
+        if cap < used:
+            return err(f"這天已經發出 {used} 份，上限不能比它少")
+        conn.execute("INSERT INTO caps(day, reward, cap) VALUES(?,?,?) "
+                     "ON CONFLICT(day, reward) DO UPDATE SET cap=excluded.cap", (day, reward, cap))
+        return jsonify({"ok": True, "cap": cap, "used": used})
 
     @app.post("/api/admin/product")
     @need_admin

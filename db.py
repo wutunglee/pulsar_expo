@@ -77,6 +77,14 @@ CREATE TABLE IF NOT EXISTS claims (
 CREATE INDEX IF NOT EXISTS idx_claims_day ON claims(reward, day);
 
 -- 主動傳給個人的通知（例如開展提醒），每人每種只傳一次
+-- 後台臨時調整的每日份數；沒有這一列就用 rules.EVENT_DAYS 的預設
+CREATE TABLE IF NOT EXISTS caps (
+    day    TEXT NOT NULL,
+    reward TEXT NOT NULL,
+    cap    INTEGER NOT NULL,
+    PRIMARY KEY (day, reward)
+);
+
 CREATE TABLE IF NOT EXISTS notices (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     kind    TEXT NOT NULL,

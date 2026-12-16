@@ -973,3 +973,48 @@ class TestFriendCheckModes(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCaps(Base):
+    """後台調整每日贈品份數。"""
+
+    def cap(self, token="adm", **data):
+        return self.app.test_client().post("/api/admin/cap?token=" + token, json=data)
+
+    def test_raise_cap_takes_effect_at_once(self):
+        self.clock = at("2026-12-17 13:00")
+        self.assertEqual(self.staff_get("/api/staff/today")["gummy"], {"cap": 150, "left": 150})
+        r = self.cap(day="2026-12-17", reward="gummy", cap=220)
+        self.assertEqual(r.status_code, 200, r.get_json())
+        self.assertEqual(self.staff_get("/api/staff/today")["gummy"], {"cap": 220, "left": 220})
+        # 別天、別的品項不受影響
+        days = self.app.test_client().get("/api/admin/caps?token=adm").get_json()["days"]
+        got = {(d["day"], i["reward"]): i["cap"] for d in days for i in d["items"]}
+        self.assertEqual(got[("2026-12-17", "gummy")], 220)
+        self.assertEqual(got[("2026-12-18", "gummy")], 150)
+        self.assertEqual(got[("2026-12-17", "crampeace")], 80)
+
+    def test_sold_out_then_raised_lets_next_person_claim(self):
+        self.clock = at("2026-12-17 13:00")
+        self.cap(day="2026-12-17", reward="gummy", cap=1)
+        self.join("a"); self.join("b")
+        self.assertEqual(self.checkin("a").status_code, 200)
+        self.assertEqual(self.staff_get("/api/staff/today")["gummy"]["left"], 0)
+        self.checkin("b")
+        n = lambda: self.conn().execute("SELECT COUNT(*) FROM claims WHERE reward='gummy'").fetchone()[0]
+        self.assertEqual(n(), 1)                         # 發完了，b 沒領到
+        self.cap(day="2026-12-17", reward="gummy", cap=5)
+        self.assertEqual(self.staff_get("/api/staff/today")["gummy"]["left"], 4)
+        self.checkin("b")
+        self.assertEqual(n(), 2)                         # 調高後 b 補領得到
+
+    def test_cannot_go_below_used_and_needs_token(self):
+        self.clock = at("2026-12-17 13:00")
+        self.join("a"); self.checkin("a")
+        r = self.cap(day="2026-12-17", reward="gummy", cap=0)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("已經發出 1 份", r.get_json()["error"])
+        self.assertNotEqual(self.cap(token="x", day="2026-12-17", reward="gummy", cap=9).status_code, 200)
+        for bad in ({"day": "2026-12-16", "reward": "gummy", "cap": 5}, {"day": "2026-12-17", "reward": "prize", "cap": 5},
+                    {"day": "2026-12-17", "reward": "gummy", "cap": "9"}, {"day": "2026-12-17", "reward": "gummy", "cap": -1}):
+            self.assertEqual(self.cap(**bad).status_code, 400, bad)

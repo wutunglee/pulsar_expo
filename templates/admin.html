@@ -32,6 +32,9 @@ const table = (head, rows) => `<table><tr>${head.map((h, i) => `<th class="${i ?
     <div class="tiles">${tile('答完 3 題', d.quiz_done)}${tile('沒有券的結帳筆數', d.walkin_n)}${tile('折扣讓利合計', money(d.sales_list_total - d.sales_total))}</div>
     <div class="tiles">${tile('被朋友揪來', d.invited)}${tile('其中是新好友', d.invited_new)}${tile('提問數', d.questions)}${tile('還沒回覆的提問', d.questions_open)}</div>
     <section class="panel"><h3>每日到攤位人數</h3>${table(['日期', '人數'], d.arrived_by_day.map(x => [x.day, x.n]))}</section>
+    <section class="panel"><h3>每日贈品份數</h3>
+      <p class="note">現場人多、備貨夠的時候，在這裡把上限調高，按「存」馬上生效，不用重開。上限不能低於當天已經發出的數量。</p>
+      <div id="caps"><p class="muted">讀取中…</p></div></section>
     <section class="panel"><h3>開展提醒</h3>
       <p class="note">傳一則訊息給已經領券、還是好友的人，附上他自己的券連結。每人只會收到一次，重按不會重複。會算進官方帳號的每月訊息則數。</p>
       <div id="remind"><p class="muted">讀取中…</p></div></section>
@@ -65,7 +68,29 @@ const table = (head, rows) => `<table><tr>${head.map((h, i) => `<th class="${i ?
   loadQuestions();
   loadProducts();
   loadRemind();
+  loadCaps();
 })();
+
+const CAPNAME = {gummy: '軟糖（份，每份 2 條）', bonus: '加碼軟糖（條）', crampeace: '勁速補（包）'};
+async function loadCaps(note) {
+  const box = document.getElementById('caps'), t = encodeURIComponent(token);
+  const r = await (await fetch('/api/admin/caps?token=' + t)).json().catch(() => ({}));
+  if (!r.ok) { box.innerHTML = '<p class="msg bad">讀取失敗</p>'; return; }
+  box.innerHTML = (note || '') + r.days.map(d => `<h4 style="margin:14px 0 6px">${esc(d.day.slice(5))}${d.day === r.today ? '（今天）' : ''}</h4>
+    <table><tr><th>品項</th><th>已發出</th><th>上限</th><th></th></tr>${d.items.map(i => `<tr>
+      <td>${esc(CAPNAME[i.reward])}</td><td>${i.used}</td>
+      <td><input type="number" inputmode="numeric" min="${i.used}" max="5000" value="${i.cap}" data-cap="${d.day}|${i.reward}" style="width:96px">${i.cap !== i.base ? `<span class="muted">　原本 ${i.base}</span>` : ''}</td>
+      <td><button data-capsave="${d.day}|${i.reward}">存</button></td></tr>`).join('')}</table>`).join('');
+  box.querySelectorAll('[data-capsave]').forEach(b => b.onclick = async () => {
+    const [day, reward] = b.dataset.capsave.split('|');
+    const v = box.querySelector(`[data-cap="${b.dataset.capsave}"]`).value;
+    b.disabled = true;
+    const x = await (await fetch('/api/admin/cap?token=' + t, {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({day, reward, cap: /^\d+$/.test(v) ? Number(v) : null})})).json().catch(() => ({}));
+    loadCaps(x.ok ? `<p class="msg ok">${esc(day.slice(5))} ${esc(CAPNAME[reward])} 上限改成 ${x.cap}。</p>`
+      : `<p class="msg bad">${esc(x.error || '沒有存成功')}</p>`);
+  });
+}
 
 async function loadRemind(result) {
   const box = document.getElementById('remind');

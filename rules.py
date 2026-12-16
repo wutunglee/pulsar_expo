@@ -87,13 +87,22 @@ def claims_of(db, uid):
         "SELECT reward, day FROM claims WHERE user_id=?", (uid,))}
 
 
+def day_cap(db, day, reward):
+    """某一天某種贈品的份數上限：後台調整過就用調整後的，否則用 EVENT_DAYS 的預設。"""
+    r = db.execute("SELECT cap FROM caps WHERE day=? AND reward=?", (day, reward)).fetchone()
+    return r["cap"] if r else EVENT_DAYS[day][reward]
+
+
+def day_used(db, day, reward):
+    return db.execute("SELECT COUNT(*) c FROM claims WHERE reward=? AND day=?",
+                      (reward, day)).fetchone()["c"]
+
+
 def left_today(db, reward, n):
-    d = event_day(n)
-    if not d:
+    if not event_day(n):
         return 0
-    used = db.execute("SELECT COUNT(*) c FROM claims WHERE reward=? AND day=?",
-                      (reward, day_key(n))).fetchone()["c"]
-    return max(0, d[reward] - used)
+    day = day_key(n)
+    return max(0, day_cap(db, day, reward) - day_used(db, day, reward))
 
 
 def quiz_ids(uid, pool_size):
