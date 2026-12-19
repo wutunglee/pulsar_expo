@@ -752,6 +752,21 @@ class TestOAIdentity(Base):
         self.hook(self.ev("message", "U7", "任務卡"))
         self.assertEqual(len(self.sent), 1)                               # 自己輸入關鍵字的照樣回
 
+    def test_after_close_no_voucher_page_and_no_reply(self):
+        self.clock = at("2026-12-19 17:59")
+        self.assertIn("兌換券", self.app.test_client().get("/").get_data(as_text=True))
+        self.clock = at("2026-12-19 18:00")
+        page = self.app.test_client().get("/").get_data(as_text=True)
+        self.assertIn("已結束", page)                                      # 兌換券頁面收掉
+        self.assertNotIn("app.js", page)
+        self.hook(self.ev("follow", "U8"), self.ev("message", "U8", "任務卡"))
+        self.assertEqual(self.sent, [])                                   # 不再回兌換券連結
+        u = self.conn().execute("SELECT is_friend FROM users WHERE id='U8'").fetchone()
+        self.assertEqual(u["is_friend"], 1)                               # 好友狀態照記
+        self.assertEqual(self.app.test_client().get("/staff").status_code, 200)   # 結帳頁照常
+        self.app.config["CLOSED_AT"] = ""
+        self.assertIn("app.js", self.app.test_client().get("/").get_data(as_text=True))
+
     def test_bad_signature_rejected(self):
         self.assertEqual(self.hook(self.ev("follow", "U1"), secret="wrong").status_code, 401)
         self.assertEqual(self.sent, [])

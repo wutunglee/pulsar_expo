@@ -74,6 +74,9 @@ def create_app(test_config=None):
         # 排練用：填展期的某一天（例如 2026-12-17），系統就把今天當成那一天，可以試報到與結帳。
         # 正式上線前一定要拿掉。
         REHEARSAL_DAY=env("REHEARSAL_DAY", ""),
+        # 活動收攤時間（台灣時間）。過了之後兌換券頁面改顯示「活動已結束」，LINE 也不再自動回兌換券連結。
+        # 攤位結帳頁與後台不受影響。留空＝不收。
+        CLOSED_AT=env("CLOSED_AT", "2026-12-19 18:00"),
         NOW_FN=None,  # 測試時可換成固定時間
         PERMANENT_SESSION_LIFETIME=timedelta(days=60),
         SESSION_COOKIE_HTTPONLY=True,
@@ -268,8 +271,16 @@ def create_app(test_config=None):
 
     # ---------- 頁面 ----------
 
+    def closed():
+        at = app.config["CLOSED_AT"]
+        if not at or app.config["REHEARSAL_DAY"]:
+            return False
+        return now().replace(tzinfo=None) >= datetime.strptime(at, "%Y-%m-%d %H:%M")
+
     @app.get("/")
     def index():
+        if closed():
+            return render_template("closed.html", oa_id=app.config["LINE_OA_ID"])
         resp = Response(render_template("index.html"))
         # 從 LIFF 連結進來時，LINE 會先把原本的參數包在 liff.state 裡，兩種位置都要讀
         state = parse_qs(urlparse(request.args.get("liff.state", "")).query)
@@ -438,6 +449,8 @@ def create_app(test_config=None):
                 db().execute("UPDATE users SET is_new=1 WHERE id=?", (uid,))
         if kind == "follow" and not c["REPLY_ON_FOLLOW"]:
             return
+        if closed():
+            return  # 活動結束：照樣記錄好友狀態，但不再回兌換券連結
         if token and ev.get("replyToken"):
             try:
                 u = rules.get_user(db(), uid)
