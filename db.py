@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS questions (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     text    TEXT NOT NULL,
     at      TEXT NOT NULL,
-    answered_at TEXT                      -- 已在 LINE 回覆的時間（後台勾選）
+    answered_at TEXT,                     -- 已回覆（或標成不用回覆）的時間
+    reply   TEXT                          -- 從後台送出的回覆內容；手動勾選的沒有
 );
 
 -- 攤位人員的操作紀錄：誰、什麼時候、對誰、做了什麼。用來取消按錯的操作，也方便事後查。
@@ -152,6 +153,8 @@ def migrate(conn):
     """舊資料庫升級。staff_log.user_id 原本不能是空的，散客結帳需要它可以空；users 補上 source 欄。"""
     if "source" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
         conn.execute("ALTER TABLE users ADD COLUMN source TEXT")
+    if "reply" not in {r["name"] for r in conn.execute("PRAGMA table_info(questions)")}:
+        conn.execute("ALTER TABLE questions ADD COLUMN reply TEXT")
     pcols = {r["name"] for r in conn.execute("PRAGMA table_info(products)")}
     if "multi_min" not in pcols:
         conn.execute("ALTER TABLE products ADD COLUMN multi_min INTEGER")

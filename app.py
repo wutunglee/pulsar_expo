@@ -18,6 +18,7 @@ from itsdangerous import BadSignature, URLSafeSerializer
 import content
 import db as dbm
 import line_api
+import reply_drafts
 import rules
 
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # 去掉容易看錯的 0 O 1 I L
@@ -988,6 +989,67 @@ def create_app(test_config=None):
         if not cur.rowcount:
             return err("找不到這則提問", 404)
         return jsonify({"ok": True})
+
+    @app.get("/api/admin/replies")
+    @need_admin
+    def admin_reply_list():
+        """提問依人合併：一個人一則回覆。還沒回的帶出草稿，回過的附上當時送出的內容。"""
+        rs = db().execute(
+            "SELECT q.id, q.at, q.text, q.answered_at, q.reply, u.code, u.name, u.distance, u.is_friend "
+            "FROM questions q JOIN users u ON u.id=q.user_id ORDER BY q.at").fetchall()
+        groups = {}
+        for r in rs:
+            g = groups.setdefault(r["code"], {
+                "code": r["code"], "name": r["name"], "distance": r["distance"],
+                "friend": bool(r["is_friend"]), "open": [], "done": [], "reply": None, "replied_at": None})
+            item = {"id": r["id"], "text": r["text"], "at": r["at"]}
+            if r["answered_at"]:
+                g["done"].append(item)
+                if r["reply"]:
+                    g["reply"], g["replied_at"] = r["reply"], r["answered_at"]
+            else:
+                g["open"].append(item)
+        out = []
+        for g in groups.values():
+            g["skip"] = g["code"] in reply_drafts.NO_REPLY
+            g["draft"] = reply_drafts.DRAFTS.get(g["code"], "") if g["open"] else ""
+            out.append(g)
+        # 要回的排前面，其次是建議不用回的，回過的放最後
+        out.sort(key=lambda g: (0 if g["open"] and not g["skip"] else 1 if g["open"] else 2))
+        return jsonify({"ok": True, "items": out,
+                        "can_send": bool(app.config["LINE_CHANNEL_SECRET"])})
+
+    @app.post("/api/admin/reply")
+    @need_admin
+    def admin_reply_send():
+        """把黎醫師確認過的回覆傳到提問者的 LINE，並把他還沒回的提問都標成已回覆。
+        一次只送一個人；主動訊息會計入官方帳號每月的訊息則數。"""
+        c, b = app.config, body()
+        text = (b.get("text") or "").strip()
+        if not text:
+            return err("回覆內容是空的")
+        if len(text) > 3000:
+            return err("回覆太長了，請縮短到 3000 字以內")
+        u = db().execute("SELECT * FROM users WHERE code=?", (str(b.get("code") or "").upper(),)).fetchone()
+        if not u:
+            return err("找不到這個人", 404)
+        qs = db().execute("SELECT id, text FROM questions WHERE user_id=? AND answered_at IS NULL ORDER BY at",
+                          (u["id"],)).fetchall()
+        if not qs:
+            return err("這個人的提問都已經處理過了", 409)
+        if not u["is_friend"]:
+            return err("對方已經封鎖或不是好友，訊息送不到", 409)
+        if not c["LINE_CHANNEL_SECRET"]:
+            return err("尚未設定 LINE_CHANNEL_SECRET，無法傳送", 503)
+        try:
+            token = line_api.channel_token(c["LINE_CHANNEL_ID"], c["LINE_CHANNEL_SECRET"])
+            line_api.push(token, u["id"], reply_drafts.message([q["text"] for q in qs], text))
+        except line_api.LineError:
+            return err("LINE 沒有收下這則訊息，這次沒有送出，提問也沒有標成已回覆", 502)
+        at = rules.iso(now())
+        db().executemany("UPDATE questions SET answered_at=?, reply=? WHERE id=?",
+                         [(at, text, q["id"]) for q in qs])
+        return jsonify({"ok": True, "answered": len(qs)})
 
     @app.get("/api/admin/participants.csv")
     @need_admin

@@ -767,6 +767,55 @@ class TestOAIdentity(Base):
         self.app.config["CLOSED_AT"] = ""
         self.assertIn("app.js", self.app.test_client().get("/").get_data(as_text=True))
 
+    def test_doctor_reply_goes_to_line_once(self):
+        self.hook(self.ev("follow", "U1"), self.ev("follow", "U2"))
+        db = self.conn()
+        code = {u["id"]: u["code"] for u in db.execute("SELECT id, code FROM users")}
+        for uid, text in (("U1", "30k容易抽筋怎麼辦"), ("U1", "容易沒力"), ("U2", "無")):
+            db.execute("INSERT INTO questions(user_id, text, at) VALUES(?,?,?)", (uid, text, "2026-12-17T12:00:00+08:00"))
+        db.commit()
+        cl = self.app.test_client()
+        self.assertEqual(cl.get("/api/admin/replies?token=x").status_code, 401)
+        items = cl.get("/api/admin/replies?token=adm").get_json()["items"]
+        g = [i for i in items if i["code"] == code["U1"]][0]
+        self.assertEqual([q["text"] for q in g["open"]], ["30k容易抽筋怎麼辦", "容易沒力"])   # 一個人合成一則
+        post = lambda **kw: cl.post("/api/admin/reply?token=adm", json=kw)
+        self.assertEqual(post(code=code["U1"], text="  ").status_code, 400)
+        self.assertEqual(self.pushed, [])
+        r = post(code=code["U1"], text="你好，我是黎醫師。先降速。")
+        self.assertEqual(r.get_json()["answered"], 2)
+        uid, msg = self.pushed[-1]
+        self.assertEqual(uid, "U1")
+        self.assertIn("「30k容易抽筋怎麼辦」\n「容易沒力」", msg)          # 原始提問照原文引用
+        self.assertTrue(msg.endswith("你好，我是黎醫師。先降速。"))
+        self.assertEqual(post(code=code["U1"], text="再一次").status_code, 409)   # 不會重複送
+        self.assertEqual(len(self.pushed), 1)
+        g = [i for i in cl.get("/api/admin/replies?token=adm").get_json()["items"] if i["code"] == code["U1"]][0]
+        self.assertEqual((g["open"], g["reply"]), ([], "你好，我是黎醫師。先降速。"))
+        self.hook(self.ev("unfollow", "U2"))                              # 封鎖的人送不到，也不會標成已回覆
+        self.assertEqual(post(code=code["U2"], text="謝謝").status_code, 409)
+        self.assertEqual(cl.get("/api/admin/stats?token=adm").get_json()["questions_open"], 1)
+
+    def test_doctor_reply_not_marked_when_line_fails(self):
+        self.hook(self.ev("follow", "U1"))
+        db = self.conn()
+        code = db.execute("SELECT code FROM users WHERE id='U1'").fetchone()["code"]
+        db.execute("INSERT INTO questions(user_id, text, at) VALUES('U1','抽筋','2026-12-17T12:00:00+08:00')")
+        db.commit()
+        with mock.patch.object(line_api, "push", side_effect=line_api.LineError("x")):
+            r = self.app.test_client().post("/api/admin/reply?token=adm", json={"code": code, "text": "回覆"})
+        self.assertEqual(r.status_code, 502)
+        self.assertEqual(self.app.test_client().get("/api/admin/stats?token=adm").get_json()["questions_open"], 1)
+
+    def test_drafts_cover_expo_questions(self):
+        import reply_drafts
+        self.assertEqual(len(reply_drafts.DRAFTS), 31)
+        self.assertFalse(set(reply_drafts.DRAFTS) & reply_drafts.NO_REPLY)
+        for text in reply_drafts.DRAFTS.values():
+            self.assertTrue(text.startswith("你好，我是黎醫師。"))
+            for bad in ("預防抽筋", "改善抽筋", "緩解抽筋", "防抽筋"):
+                self.assertNotIn(bad, text)
+
     def test_bad_signature_rejected(self):
         self.assertEqual(self.hook(self.ev("follow", "U1"), secret="wrong").status_code, 401)
         self.assertEqual(self.sent, [])

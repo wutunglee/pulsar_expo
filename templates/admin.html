@@ -56,7 +56,7 @@ const table = (head, rows) => `<table><tr>${head.map((h, i) => `<th class="${i ?
     <section class="panel"><h3>邀請最多的人</h3>${table(['名稱（代碼）', '帶進人數'], d.top_inviters.map(x => [`${x.name}（${x.code}）`, x.n]))}</section>
     <section class="panel"><h3>各工作人員的操作</h3>${table(['名字', '操作次數', '其中取消'], d.by_staff.map(x => [x.staff, x.n, x.undone]))}</section>
     <section class="panel"><h3>黎醫師提問</h3>
-      <p class="note">在 LINE 官方帳號的聊天室回覆後，回來這裡勾選。還沒回的排在前面。</p>
+      <p class="note">一個人一則回覆。草稿可以直接改字，按「送出回覆」會先讓你看一次對方收到的樣子，確認後才傳到他的 LINE（從 Pulsarpump脈衝星 官方帳號發出，送出後收不回來）。每則會用掉一則訊息額度。</p>
       <div id="qs"><p class="muted">載入中…</p></div></section>
     <section class="panel"><h3>現場販售的商品</h3>
       <p class="note">改價格或下架後按「儲存」，核銷頁重新整理就會生效。已經結帳的紀錄不會變。「現場價」有填的商品，有券的人一律用這個價格、不再打折。</p>
@@ -148,21 +148,67 @@ async function loadProducts() {
   else document.getElementById('prods').innerHTML = '<p class="msg bad">商品讀取失敗</p>';
 }
 
-async function loadQuestions() {
+async function loadQuestions(flash) {
   const t = encodeURIComponent(token);
-  const r = await (await fetch('/api/admin/questions?token=' + t)).json().catch(() => ({}));
+  const r = await (await fetch('/api/admin/replies?token=' + t)).json().catch(() => ({}));
   const box = document.getElementById('qs');
   if (!r.ok) { box.innerHTML = '<p class="msg bad">提問讀取失敗</p>'; return; }
-  box.innerHTML = r.items.map(q => `<label class="reward ${q.answered_at ? '' : 'on'}" style="flex-direction:row;gap:12px;align-items:flex-start;cursor:pointer">
-      <input type="checkbox" data-q="${q.id}" ${q.answered_at ? 'checked' : ''} style="width:24px;height:24px;flex:none;margin-top:4px">
-      <span><b>${esc(q.text)}</b><br><span class="muted">${esc(q.name) || '（未提供名稱）'}（${esc(q.code)}）・${esc(NAME[q.distance] || '')}・${esc(q.at.slice(5, 16).replace('T', ' '))}${q.answered_at ? '・已回覆' : ''}</span></span></label>`).join('')
-    || '<p class="muted">還沒有人提問。</p>';
-  box.querySelectorAll('[data-q]').forEach(c => c.onchange = async () => {
-    c.disabled = true;
-    await fetch('/api/admin/question?token=' + t, {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({id: Number(c.dataset.q), answered: c.checked})});
-    loadQuestions();
+  const who = g => `${esc(g.name) || '（未提供名稱）'}（${esc(g.code)}）・${esc(NAME[g.distance] || '')}`;
+  const qlist = qs => qs.map(q => `<div style="margin:4px 0"><b>「${esc(q.text)}」</b> <span class="muted">${esc(q.at.slice(5, 16).replace('T', ' '))}</span></div>`).join('');
+  const todo = r.items.filter(g => g.open.length && !g.skip);
+  const skip = r.items.filter(g => g.open.length && g.skip);
+  const done = r.items.filter(g => !g.open.length);
+  const card = g => `<div class="reward on" data-g="${esc(g.code)}" style="display:block;margin-bottom:14px">
+      <div class="muted">${who(g)}${g.friend ? '' : '・<b style="color:#c0392b">已封鎖，送不到</b>'}</div>
+      ${qlist(g.open)}
+      <textarea data-text rows="9" style="width:100%;margin-top:8px" placeholder="在這裡寫回覆">${esc(g.draft)}</textarea>
+      <div data-act class="row2" style="margin-top:8px">
+        <button data-skip>不用回覆</button>
+        <button class="primary" data-send ${g.friend && r.can_send ? '' : 'disabled'}>送出回覆</button>
+      </div></div>`;
+  box.innerHTML = (flash || '')
+    + `<p class="muted">待回覆 ${todo.length} 人・建議不用回 ${skip.length} 人・已處理 ${done.length} 人</p>`
+    + (r.can_send ? '' : '<p class="msg bad">這台主機沒有設定 LINE 金鑰，無法送出。</p>')
+    + (todo.map(card).join('') || '<p class="muted">沒有待回覆的提問。</p>')
+    + (skip.length ? `<details style="margin-top:16px"><summary>建議不用回覆的 ${skip.length} 人（填「無」「Ok」或測試輸入）</summary>
+        <p><button id="skipAll">全部標成已處理</button></p>${skip.map(card).join('')}</details>` : '')
+    + (done.length ? `<details style="margin-top:16px"><summary>已處理的 ${done.length} 人</summary>${done.map(g => `<div class="reward" style="display:block">
+        <div class="muted">${who(g)}${g.reply ? '・已送出 ' + esc(g.replied_at.slice(5, 16).replace('T', ' ')) : '・標成不用回覆'}</div>
+        ${qlist(g.done)}${g.reply ? `<div style="white-space:pre-wrap;margin-top:6px">${esc(g.reply)}</div>` : ''}</div>`).join('')}</details>` : '');
+  const mark = ids => Promise.all(ids.map(id => fetch('/api/admin/question?token=' + t, {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id, answered: true})})));
+  const byCode = Object.fromEntries(r.items.map(g => [g.code, g]));
+  const all = document.getElementById('skipAll');
+  if (all) all.onclick = async () => { all.disabled = true; await mark(skip.flatMap(g => g.open.map(q => q.id))); loadQuestions(); };
+  box.querySelectorAll('[data-g]').forEach(el => {
+    const g = byCode[el.dataset.g], ta = el.querySelector('[data-text]'), act = el.querySelector('[data-act]');
+    el.querySelector('[data-skip]').onclick = async e => { e.target.disabled = true; await mark(g.open.map(q => q.id)); loadQuestions(); };
+    el.querySelector('[data-send]').onclick = () => {      // 第一下只是預覽，第二下才送出
+      const text = ta.value.trim();
+      if (!text) { ta.focus(); return; }
+      const preview = '你在馬拉松博覽會問黎醫師：\n' + g.open.map(q => `「${q.text}」`).join('\n') + '\n\n' + text;
+      ta.style.display = 'none';
+      act.innerHTML = `<p class="msg" style="grid-column:1/-1;white-space:pre-wrap;text-align:left">${esc(preview)}</p>
+        <button data-back>回去修改</button><button class="primary" data-go>確定送給 ${esc(g.name || g.code)}</button>`;
+      act.querySelector('[data-back]').onclick = () => loadQuestionsKeep(el.dataset.g, ta.value);
+      act.querySelector('[data-go]').onclick = async e => {
+        e.target.disabled = true; e.target.textContent = '傳送中…';
+        const x = await (await fetch('/api/admin/reply?token=' + t, {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({code: g.code, text})})).json().catch(() => ({}));
+        if (x.ok) loadQuestions(`<p class="msg ok">已送給 ${esc(g.name || g.code)}。</p>`);
+        else { await loadQuestionsKeep(g.code, text); const m = document.createElement('p'); m.className = 'msg bad';
+          m.textContent = x.error || '傳送失敗'; document.querySelector(`[data-g="${g.code}"]`).prepend(m); }
+      };
+    };
   });
+}
+// 重新畫一次，但保留某個人正在改的文字
+async function loadQuestionsKeep(code, text) {
+  const keep = {};
+  document.querySelectorAll('#qs [data-g]').forEach(el => keep[el.dataset.g] = el.querySelector('[data-text]').value);
+  keep[code] = text;
+  await loadQuestions();
+  document.querySelectorAll('#qs [data-g]').forEach(el => { if (el.dataset.g in keep) el.querySelector('[data-text]').value = keep[el.dataset.g]; });
 }
 </script>
 </body>
